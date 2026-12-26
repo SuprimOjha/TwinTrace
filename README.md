@@ -40,4 +40,18 @@ People share personal information such as email addresses and phone numbers onli
 - Whether it is shared without permission
 - How websites hide these data transfers
 
+## Our Solution
+
+Instead of only searching for visible personal information, TwinTrace uses **differential testing**. It runs multiple controlled sessions with different synthetic data and compares the network activity. This helps identify suspicious transfers, even when the data is encoded or obfuscated.
+
+## Key Features
+
+| Feature | Description |
+|---|---|
+| **Data Leakage Detection** | Identifies potentially unauthorized personal data transfers |
+| **Automated Testing** | Performs controlled browser experiments |
+| **Network Analysis** | Monitors outgoing network requests |
+| **Hidden Data Detection** | Helps identify transformed or obfuscated data flows |
+| **Privacy Reporting** | Presents clear, understandable audit results |
+| **Synthetic Data Testing** | Uses dummy data instead of real personal details |
 
