@@ -542,12 +542,29 @@ td.wrap-anywhere { word-break: break-word; }
 .landing-nav .brand img { width: 26px; height: 26px; border-radius: 6px; }
 .landing-nav .links { display: flex; gap: 10px; align-items: center; }
 
-.hero { padding: 72px 24px 56px; text-align: center; max-width: 1040px; margin: 0 auto; }
+.hero { padding: 72px 24px 30px; text-align: center; max-width: 1040px; margin: 0 auto; }
 .hero .eyebrow { color: var(--primary); font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 16px; }
 .hero h1 { font-size: clamp(42px, 5.5vw, 72px); line-height: 1.04; letter-spacing: -0.02em; margin-bottom: 22px; }
 .hero h1 .hand-accent { font-family: var(--font-hand); font-size: 108%; font-weight: 400; color: var(--primary); }
 .hero .sub { color: var(--body); font-size: 19px; line-height: 1.55; max-width: 700px; margin: 0 auto 34px; }
 .hero .cta { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+
+/* Hero illustration, feathered into the page background.
+   The PNG itself is recoloured to the parchment tone with an alpha
+   feather on every edge, so it melts into --parchment with no border. */
+.hero-art {
+  display: block;
+  width: min(980px, 100%);
+  height: auto;
+  margin: 26px auto -10px;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  /* bleed exactly to the viewport edges (hero side padding is 24px) */
+  .hero-art { width: calc(100% + 48px); max-width: none; margin-left: -24px; margin-right: -24px; }
+}
 
 .landing-section { max-width: 1200px; margin: 0 auto; padding: 56px 24px; }
 .landing-section h2 { font-size: 36px; line-height: 1.1; margin-bottom: 10px; }

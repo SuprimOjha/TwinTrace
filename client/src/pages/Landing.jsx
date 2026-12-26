@@ -27,6 +27,14 @@ export default function Landing() {
           <Link to="/register" className="btn btn-primary btn-lg">Create a free account</Link>
           <Link to="/login" className="btn btn-lg">Sign in</Link>
         </div>
+        <img
+          src="/hero-security.png"
+          alt=""
+          aria-hidden="true"
+          className="hero-art"
+          width="1344"
+          height="768"
+        />
       </section>
 
       <section className="landing-section">
