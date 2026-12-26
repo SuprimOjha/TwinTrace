@@ -10,8 +10,10 @@ const FAKE_DESTINATIONS = new Map([
   ["sms.test", "/send"]
 ]);
 
-const FAKE_EMAIL = "alex@example.test";
-const FAKE_PHONE = "+9779800000000";
+const DEFAULT_INPUTS = {
+  email: "alex@example.test",
+  phone: "+9779800000000"
+};
 
 function responseHeaders() {
   return {
@@ -22,18 +24,32 @@ function responseHeaders() {
   };
 }
 
-export async function captureDemoRun(version = "leaky") {
+export async function captureDemoRun(version = "leaky", inputs = DEFAULT_INPUTS) {
   if (!["leaky", "fixed", "noisy"].includes(version)) {
     throw new Error("Unknown demo version.");
   }
 
   const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    serviceWorkers: "block"
-  });
+  const context = await browser.newContext({ serviceWorkers: "block" });
   const requests = [];
 
   try {
+    await context.addInitScript(() => {
+      const fixedTime = 1798261200000;
+      const NativeDate = Date;
+      class FixedDate extends NativeDate {
+        constructor(...args) {
+          super(...(args.length ? args : [fixedTime]));
+        }
+        static now() {
+          return fixedTime;
+        }
+      }
+      Object.setPrototypeOf(FixedDate, NativeDate);
+      window.Date = FixedDate;
+      Math.random = () => 0.5;
+    });
+
     await context.route("**/*", async (route) => {
       const request = route.request();
       const requestUrl = new URL(request.url());
@@ -72,18 +88,14 @@ export async function captureDemoRun(version = "leaky") {
       await route.abort("blockedbyclient");
     });
 
-    // Prevent any WebSocket connection, including Vite's development socket.
-    context.routeWebSocket("**/*", (socket) => {
-      socket.close();
-    });
+    context.routeWebSocket("**/*", (socket) => socket.close());
 
     const page = await context.newPage();
     await page.goto(DEMO_URL, { waitUntil: "domcontentloaded" });
-
     await page.getByLabel("App version").selectOption(version);
-    await page.getByLabel("Email address").fill(FAKE_EMAIL);
+    await page.getByLabel("Email address").fill(inputs.email);
     await page.getByLabel("Email address").blur();
-    await page.getByLabel("Phone number").fill(FAKE_PHONE);
+    await page.getByLabel("Phone number").fill(inputs.phone);
     await page.getByRole("button", { name: "Submit signup" }).click();
 
     await page.getByText("Signup requests sent to the demo destinations.").waitFor({
