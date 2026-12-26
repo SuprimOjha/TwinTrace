@@ -1,0 +1,36 @@
+{
+  "version": "1.0.0",
+  "standardScopes": {
+    "openid": "Verify your identity",
+    "email": "View your email address",
+    "profile": "View your basic profile info"
+  },
+  "reviewScopes": {
+    "offline_access": "Keep access when you are offline",
+    "https://www.googleapis.com/auth/userinfo.email": "View your email address",
+    "https://www.googleapis.com/auth/userinfo.profile": "View your basic profile info",
+    "https://www.googleapis.com/auth/gmail.readonly": "Read your Gmail messages",
+    "https://www.googleapis.com/auth/gmail.send": "Send emails as you",
+    "https://www.googleapis.com/auth/drive": "Full access to your Google Drive",
+    "https://www.googleapis.com/auth/drive.readonly": "View all your Google Drive files",
+    "https://www.googleapis.com/auth/calendar.readonly": "View your Google Calendar events",
+    "https://www.googleapis.com/auth/contacts.readonly": "View your Google Contacts"
+  },
+  "knownTrackers": {
+    "www.google-analytics.com": "Google Analytics",
+    "www.googletagmanager.com": "Google Tag Manager",
+    "connect.facebook.net": "Meta Pixel",
+    "cdn.segment.com": "Segment Analytics",
+    "cdn.mxpnl.com": "Mixpanel",
+    "static.hotjar.com": "Hotjar",
+    "doubleclick.net": "Google Ads / DoubleClick"
+  },
+  "knownAuthPatterns": [
+    { "match": "accounts.google.com", "label": "Google OAuth" },
+    { "match": "login.microsoftonline.com", "label": "Microsoft Entra ID" },
+    { "match": "github.com/login", "label": "GitHub OAuth" },
+    { "match": "auth0.com", "label": "Auth0" },
+    { "match": "okta.com", "label": "Okta SSO" },
+    { "match": "/auth/v3/signin", "label": "Zendesk / Help Center Sign-In" }
+  ]
+}

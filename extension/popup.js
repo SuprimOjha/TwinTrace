@@ -1,21 +1,18 @@
 const api = typeof browser !== "undefined" ? browser : typeof chrome !== "undefined" ? chrome : null;
 
-const STANDARD_SCOPES = {
-  openid: "Verify your identity",
-  email: "View your email address",
-  profile: "View your basic profile info"
-};
-
-const REVIEW_SCOPES = {
-  offline_access: "Keep access when you are offline",
-  "https://www.googleapis.com/auth/userinfo.email": "View your email address",
-  "https://www.googleapis.com/auth/userinfo.profile": "View your basic profile info",
-  "https://www.googleapis.com/auth/gmail.readonly": "Read your Gmail messages",
-  "https://www.googleapis.com/auth/gmail.send": "Send emails as you",
-  "https://www.googleapis.com/auth/drive": "Full access to your Google Drive",
-  "https://www.googleapis.com/auth/drive.readonly": "View all your Google Drive files",
-  "https://www.googleapis.com/auth/calendar.readonly": "View your Google Calendar events",
-  "https://www.googleapis.com/auth/contacts.readonly": "View your Google Contacts"
+let RULES = {
+  standardScopes: {
+    openid: "Verify your identity",
+    email: "View your email address",
+    profile: "View your basic profile info"
+  },
+  reviewScopes: {
+    offline_access: "Keep access when you are offline",
+    "https://www.googleapis.com/auth/drive.readonly": "View all your Google Drive files",
+    "https://www.googleapis.com/auth/gmail.readonly": "Read your Gmail messages"
+  },
+  knownTrackers: {},
+  knownAuthPatterns: []
 };
 
 const OAUTH_EXAMPLE_URL =
@@ -27,18 +24,32 @@ const SIGNIN_EXAMPLE_URL =
 const urlInput = document.getElementById("url-input");
 const resultBox = document.getElementById("result");
 
+async function loadRules() {
+  try {
+    const res = await fetch("rules.json");
+    if (res.ok) RULES = await res.json();
+  } catch {
+    /* keep built-in fallback rules */
+  }
+}
+
 function escapeHtml(str) {
   return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function classifyScope(scope) {
-  if (Object.prototype.hasOwnProperty.call(STANDARD_SCOPES, scope)) {
-    return { scope, text: STANDARD_SCOPES[scope], cls: "badge-ok", label: "Standard" };
+  if (Object.prototype.hasOwnProperty.call(RULES.standardScopes, scope)) {
+    return { scope, text: RULES.standardScopes[scope], cls: "badge-ok", label: "Standard" };
   }
-  if (Object.prototype.hasOwnProperty.call(REVIEW_SCOPES, scope)) {
-    return { scope, text: REVIEW_SCOPES[scope], cls: "badge-warn", label: "Review needed" };
+  if (Object.prototype.hasOwnProperty.call(RULES.reviewScopes, scope)) {
+    return { scope, text: RULES.reviewScopes[scope], cls: "badge-warn", label: "Review needed" };
   }
   return { scope, text: "Unknown", cls: "badge-unknown", label: "Unknown" };
+}
+
+function detectPlatform(fullUrl) {
+  const match = (RULES.knownAuthPatterns || []).find((p) => fullUrl.includes(p.match));
+  return match ? match.label : null;
 }
 
 function findReturnUrl(parsed) {
@@ -76,6 +87,7 @@ function render(rawUrl, pageAudit = null) {
   }
 
   const isHttps = parsed.protocol === "https:";
+  const platform = detectPlatform(trimmed);
   const scopes = [...new Set((parsed.searchParams.get("scope") || "").trim().split(/\s+/).filter(Boolean))].map(classifyScope);
   const returnInfo = findReturnUrl(parsed);
   const returnMatchesSite = returnInfo ? sameSiteOrHost(parsed.hostname, returnInfo.value) : true;
@@ -87,6 +99,7 @@ function render(rawUrl, pageAudit = null) {
       <span class="badge ${isHttps ? "badge-ok" : "badge-warn"}" style="margin-left:6px">
         ${isHttps ? "HTTPS Secure" : "Not HTTPS"}
       </span>
+      ${platform ? `<span class="badge badge-unknown" style="margin-left:4px">${escapeHtml(platform)}</span>` : ""}
     </div>
   `;
 
@@ -131,12 +144,17 @@ function render(rawUrl, pageAudit = null) {
   }
 
   if (pageAudit) {
+    const trackerNames = pageAudit.thirdPartyScripts.map(
+      (h) => RULES.knownTrackers?.[h] ? `${RULES.knownTrackers[h]} (${h})` : h
+    );
     html += `
       <div class="meta" style="margin-top:10px;padding-top:8px;border-top:1px solid #eae5e1">
         <strong>Live Page Form Check</strong>
-        <div>Email inputs: ${pageAudit.emailInputs} · Password inputs: ${pageAudit.passwordInputs}</div>
+        <div>Email fields: ${pageAudit.emailInputs} · Password fields: ${pageAudit.passwordInputs}</div>
         <div>Form target: ${escapeHtml(pageAudit.formAction || "Same page")}</div>
-        <div>Third-party scripts on page: ${pageAudit.thirdPartyScripts.length}</div>
+        <div>Third-party scripts (${trackerNames.length}): ${
+          trackerNames.length ? escapeHtml(trackerNames.join(", ")) : "None detected"
+        }</div>
       </div>
     `;
   }
@@ -144,18 +162,6 @@ function render(rawUrl, pageAudit = null) {
   resultBox.classList.remove("hidden");
   resultBox.innerHTML = html;
 }
-
-urlInput.addEventListener("input", () => render(urlInput.value));
-
-document.getElementById("load-example").addEventListener("click", () => {
-  urlInput.value = OAUTH_EXAMPLE_URL;
-  render(OAUTH_EXAMPLE_URL);
-});
-
-document.getElementById("load-signin").addEventListener("click", () => {
-  urlInput.value = SIGNIN_EXAMPLE_URL;
-  render(SIGNIN_EXAMPLE_URL);
-});
 
 function inspectPageDom() {
   const emailInputs = document.querySelectorAll('input[type="email"], input[name*="email" i]').length;
@@ -175,15 +181,15 @@ function inspectPageDom() {
   return { emailInputs, passwordInputs, formAction, thirdPartyScripts: [...new Set(thirdPartyScripts)] };
 }
 
-document.getElementById("check-tab").addEventListener("click", async () => {
-  if (typeof api === "undefined" || !api.tabs?.query) return;
+async function checkActiveTab() {
+  if (!api?.tabs?.query) return;
   const tabs = await new Promise((resolve) => api.tabs.query({ active: true, currentWindow: true }, resolve));
   const tab = tabs?.[0];
-  if (!tab?.url) return;
+  if (!tab?.url || !/^https?:/i.test(tab.url)) return;
   urlInput.value = tab.url;
 
   let pageAudit = null;
-  if (api.scripting?.executeScript && tab.id && /^https?:/i.test(tab.url)) {
+  if (api.scripting?.executeScript && tab.id) {
     try {
       const results = await api.scripting.executeScript({
         target: { tabId: tab.id },
@@ -195,4 +201,19 @@ document.getElementById("check-tab").addEventListener("click", async () => {
     }
   }
   render(tab.url, pageAudit);
+}
+
+urlInput.addEventListener("input", () => render(urlInput.value));
+document.getElementById("check-tab").addEventListener("click", checkActiveTab);
+
+document.getElementById("load-example").addEventListener("click", () => {
+  urlInput.value = OAUTH_EXAMPLE_URL;
+  render(OAUTH_EXAMPLE_URL);
 });
+
+document.getElementById("load-signin").addEventListener("click", () => {
+  urlInput.value = SIGNIN_EXAMPLE_URL;
+  render(SIGNIN_EXAMPLE_URL);
+});
+
+loadRules().then(checkActiveTab);
