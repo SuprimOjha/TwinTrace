@@ -53,6 +53,27 @@ export function createApp(context) {
   app.disable("x-powered-by");
   app.set("trust proxy", false);
 
+  // Cross-origin browser clients (e.g. the Netlify SPA calling this API).
+  // Only origins listed in config.corsOrigins are accepted; with credentials
+  // the exact origin is echoed back - never a wildcard. Requests without an
+  // Origin header (same-origin pages, curl, tests) pass through untouched.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && config.corsOrigins.includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      if (req.method === "OPTIONS") {
+        res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.setHeader("Access-Control-Max-Age", "600");
+        res.status(204).end();
+        return;
+      }
+    }
+    next();
+  });
+
   // Stripe webhook must receive the raw body for signature verification.
   app.use("/api/subscription/billing/webhook", express.raw({ type: "*/*", limit: "256kb" }));
   app.use(express.json({ limit: "64kb" }));

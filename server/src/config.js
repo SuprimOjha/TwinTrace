@@ -22,6 +22,13 @@ export function loadConfig(env = process.env) {
     assetsDir: path.join(ROOT_DIR, "assets"),
     sessionTtlDays: Number(env.SESSION_TTL_DAYS || 7),
     cookieName: env.COOKIE_NAME || "twintrace_session",
+    // Browser origins allowed to call this API cross-origin (comma-separated,
+    // e.g. "https://twintraceog.netlify.app"). With credentials involved, the
+    // exact origin is echoed back - never a wildcard.
+    corsOrigins: (env.CORS_ORIGINS || "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean),
     // Server-side only. Frontend code never receives any of these values.
     sessionSecret:
       env.SESSION_SECRET ||

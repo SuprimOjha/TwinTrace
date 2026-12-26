@@ -1,10 +1,7 @@
 # TwinTrace frontend - static SPA deployed to Netlify.
 # The Express backend runs as a SEPARATE service (see render.yaml / Dockerfile):
-# Netlify's static hosting cannot run the Node.js API.
-#
-# After deploying the backend, set the build environment variable
-#   VITE_API_URL = https://<your-api-service>/api
-# so the frontend talks to it. Without it the app assumes same-origin /api.
+# Netlify's static hosting cannot run the Node.js API. The SPA talks to the
+# Render service via VITE_API_URL below (set in [build.environment]).
 
 [build]
   command = "npm run build"
@@ -12,6 +9,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # API base the SPA calls (Render blueprint service). VITE_API_URL is inlined
+  # at build time. Update here if the Render service URL differs.
+  VITE_API_URL = "https://twintrace-api.onrender.com/api"
 
 [[redirects]]
   from = "/api/*"

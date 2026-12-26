@@ -18,7 +18,11 @@ export function serializeSessionCookie(name, token, { maxAgeSeconds, secure }) {
     `${name}=${encodeURIComponent(token)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    // SameSite=None is required for the session cookie to travel with
+    // cross-site fetch(credentials: "include") calls (Netlify SPA -> API).
+    // Browsers reject SameSite=None without Secure, so it is only used when
+    // the cookie is already being marked Secure (production behind HTTPS).
+    secure ? "SameSite=None" : "SameSite=Lax",
     `Max-Age=${maxAgeSeconds}`
   ];
   if (secure) attributes.push("Secure");
@@ -26,7 +30,13 @@ export function serializeSessionCookie(name, token, { maxAgeSeconds, secure }) {
 }
 
 export function clearSessionCookie(name, { secure }) {
-  const attributes = [`${name}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
+  const attributes = [
+    `${name}=`,
+    "Path=/",
+    "HttpOnly",
+    secure ? "SameSite=None" : "SameSite=Lax",
+    "Max-Age=0"
+  ];
   if (secure) attributes.push("Secure");
   return attributes.join("; ");
 }

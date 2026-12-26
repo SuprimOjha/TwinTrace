@@ -1,5 +1,6 @@
 # TwinTrace backend on Render (frontend deploys separately to Netlify).
-# Point the frontend's VITE_API_URL at this service after the first deploy.
+# The Netlify build points VITE_API_URL at this service (see netlify.toml).
+# Default URL after the blueprint deploy: https://twintrace-api.onrender.com
 services:
   - type: web
     name: twintrace-api
@@ -13,6 +14,10 @@ services:
         generateValue: true
       - key: IDP_SIGNING_SECRET
         generateValue: true
+      # Browser origins allowed to call the API (the deployed Netlify SPA).
+      # Add a custom domain here as a comma-separated list if you add one.
+      - key: CORS_ORIGINS
+        value: https://twintraceog.netlify.app
       # Payments (optional): set these in the Render dashboard after
       # creating your Stripe price. Without them, billing endpoints
       # respond 501 and no upgrade flow is offered.
@@ -27,7 +32,13 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-    disk:
-      name: twintrace-data
-      mountPath: /var/lib/twintrace
-      sizeGB: 1
+    # NOTE: the free plan cannot attach a persistent disk, so the SQLite
+    # database lives inside the instance filesystem: accounts survive while
+    # the service is running, but reset on redeploy (and on free-tier
+    # spin-down after 15 idle minutes). For durable data, switch to a paid
+    # instance type and add:
+    #   disk:
+    #     name: twintrace-data
+    #     mountPath: /var/lib/twintrace
+    #     sizeGB: 1
+    # plus env DB_PATH=/var/lib/twintrace/twintrace.db

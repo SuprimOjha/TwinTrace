@@ -49,13 +49,20 @@ test("cookie helpers parse and serialize safely", () => {
   const header = "a=1; twintrace_session=abc123; b=2";
   const cookies = parseCookies(header);
   assert.equal(cookies.twintrace_session, "abc123");
+  // Secure cookies (production behind HTTPS) must be SameSite=None so the
+  // session travels with cross-site fetch(credentials: "include") calls.
   const secure = serializeSessionCookie("twintrace_session", "tok", { maxAgeSeconds: 60, secure: true });
   assert.match(secure, /HttpOnly/);
-  assert.match(secure, /SameSite=Lax/);
+  assert.match(secure, /SameSite=None/);
   assert.match(secure, /Secure/);
   const plain = serializeSessionCookie("twintrace_session", "tok", { maxAgeSeconds: 60, secure: false });
   assert.doesNotMatch(plain, /Secure/);
+  assert.match(plain, /SameSite=Lax/);
+  assert.doesNotMatch(plain, /SameSite=None/);
   assert.match(clearSessionCookie("twintrace_session", { secure: false }), /Max-Age=0/);
+  const clearedSecure = clearSessionCookie("twintrace_session", { secure: true });
+  assert.match(clearedSecure, /SameSite=None/);
+  assert.match(clearedSecure, /Secure/);
 });
 
 test("signed values round-trip and reject tampering", () => {
