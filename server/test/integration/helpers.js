@@ -12,12 +12,13 @@ export async function bootTestServer(name) {
   const handles = await startServer({ port: 0, dbPath: path.join(dir, "db.sqlite"), env: "development" });
   const base = `http://127.0.0.1:${handles.config.port}`;
 
-  async function apiCall(path, { method = "GET", body, cookie } = {}) {
+  async function apiCall(path, { method = "GET", body, cookie, headers = {} } = {}) {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(cookie ? { cookie } : {})
+        ...(cookie ? { cookie } : {}),
+        ...headers
       },
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
@@ -105,6 +106,8 @@ export async function bootTestServer(name) {
     ...handles,
     base,
     api: apiCall,
+    apiCall,
+    rawDatabaseRun: (sql, ...params) => handles.database.run(sql, ...params),
     cookieFrom,
     registerAndLogin,
     createProject,

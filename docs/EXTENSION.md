@@ -1,0 +1,62 @@
+# TwinTrace Premium Browser Extension
+
+The extension is the paid part of TwinTrace. The free website stays fully usable without it.
+
+## What it does
+
+| Capability | How it works | Honest boundaries |
+| --- | --- | --- |
+| OAuth consent inspection | Content script detects `accounts.google.com/o/oauth2/*` pages and renders a banner listing every requested scope with its service, sensitivity and meaning - before you approve. | It informs only. It never blocks or modifies Google's consent flow, and it cannot verify who owns the client_id (the consent screen shows the verified app name). |
+| Automatic OAuth monitoring | The service worker matches authorization navigations, classifies scopes with the bundled catalogue, sets a badge, and records an event. | Callback URLs carrying codes/tokens are stripped and never stored; the raw URL is never persisted or synced. |
+| Account sync (Premium) | With a server URL + extension key (popup → Account), detections POST to `/api/extension/events` and appear in your Security Reports. | Works fully offline without it; only sanitized URLs are transmitted; the key never leaves your browser except to your own server. |
+| Warning mode | Risky third-party requests and sensitive form submissions raise a visible warning requiring review. | A warning is a warning. It is not a block and is never reported as one. |
+| Protection mode | Your blocked domains are enforced with `declarativeNetRequest` rules; the bundled tracker ruleset activates. | Only requests actually prevented by DNR are reported as BLOCK. Unknown or encrypted payloads are labeled unknown, never "safe". |
+| Form guard | Before submission, field **names** (never values) are inspected; third-party secret submissions are gated per mode. | Field names are a heuristic - the extension cannot read what it does not store, by design. |
+
+## Install (development)
+
+1. Build nothing - the extension runs from source:
+   ```
+   extension/
+   ```
+2. Chrome/Edge: `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select the
+   `extension/` folder.
+3. Firefox: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → `manifest.json`.
+
+## Connect it to your account
+
+1. In TwinTrace → **Settings → Browser extension key**, create a key (Premium required).
+   The full key is shown once.
+2. In the extension popup → **Account** tab, enter your TwinTrace server URL (e.g. your deployed
+   API) and paste the key. **Save & verify** checks the key against your server before claiming a
+   connection.
+3. From then on, detected OAuth requests appear in **Security Reports** with source `extension`.
+
+## Testing
+
+```bash
+npx playwright install chromium       # once
+node scripts/test-extension.mjs
+```
+
+The smoke test loads the unpacked extension in real headless Chromium (full `chromium` channel -
+the headless shell cannot run MV3 extensions) and verifies: service worker start, popup tabs,
+catalogue classification (`gmail.readonly` = high; `openid` = informational), OAuth inspection
+rendering, and a clean service-worker console.
+
+## Privacy
+
+- No Google passwords, no cookies, no page content. Parameter names only.
+- Analysis is local; account sync is opt-in and transmits sanitized URLs only.
+- History lives in `chrome.storage.local`; clear it from the popup at any time.
+
+## Packaging for distribution
+
+From the repository root:
+
+```bash
+cd extension && zip -r ../client/public/twintrace-extension.zip .
+```
+
+Publish the resulting zip through your own distribution channel (Chrome Web Store for automatic
+updates). The repository does not ship a pre-built zip; store listings require their own review.

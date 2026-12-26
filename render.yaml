@@ -1,0 +1,33 @@
+# TwinTrace backend on Render (frontend deploys separately to Netlify).
+# Point the frontend's VITE_API_URL at this service after the first deploy.
+services:
+  - type: web
+    name: twintrace-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: IDP_SIGNING_SECRET
+        generateValue: true
+      # Payments (optional): set these in the Render dashboard after
+      # creating your Stripe price. Without them, billing endpoints
+      # respond 501 and no upgrade flow is offered.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_ID
+        sync: false
+      # Google identity connection (optional, minimal identity scopes only)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+    disk:
+      name: twintrace-data
+      mountPath: /var/lib/twintrace
+      sizeGB: 1

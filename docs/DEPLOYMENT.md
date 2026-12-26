@@ -1,93 +1,90 @@
-# Deployment guide
+# Deploying TwinTrace
 
-TwinTrace is designed to run **locally or on a single trusted host**. It executes
-headless Chromium and deliberately only talks to loopback + locally-fulfilled
-`.test` hostnames.
+TwinTrace deploys as **two independent services**. Netlify's static hosting cannot run the
+Express API - do not point the product at a static deploy and expect scans to save.
 
-## 1. Requirements
+## 1. Frontend (Netlify)
 
-| Requirement | Notes |
-|---|---|
-| Node.js >= 22.5 | needed for the built-in `node:sqlite` module |
-| ~4 GB RAM | one experiment drives one headless Chromium at a time |
-| Playwright Chromium | `npx playwright install chromium` (downloads ~130 MB once) |
-| Writable data directory | SQLite file + WAL files |
+`netlify.toml` builds `client/` and publishes `client/dist` with an SPA fallback.
 
-## 2. Build
+1. Connect the repository to Netlify (build command `npm run build`, publish `client/dist`,
+   Node 22).
+2. Set the environment variable **`VITE_API_URL`** to your backend's API base, e.g.
+   `https://twintrace-api.example.com/api`. Without it the app assumes same-origin `/api`, which
+   only works when the backend serves the built client itself.
+3. Deploy. Register an account, and the workspace connects to the backend.
 
+## 2. Backend
+
+Pick one:
+
+**Render (included):** `render.yaml` defines a Docker web service with a persistent disk and
+auto-generated session secrets. `Dashboard → New → Blueprint`, then set the `sync: false` env vars
+you want (Stripe, Google client id).
+
+**Docker anywhere:**
 ```bash
-npm install
-npm run build        # produces client/dist
-npx playwright install chromium
+docker build -t twintrace-api .
+docker run -p 4000:4000 \
+  -e NODE_ENV=production \
+  -e SESSION_SECRET=$(openssl rand -hex 32) \
+  -e IDP_SIGNING_SECRET=$(openssl rand -hex 32) \
+  -v twintrace-data:/var/lib/twintrace \
+  twintrace-api
 ```
 
-## 3. Configure
-
-Copy `.env.example` and export the variables you need. In production set:
-
+**Bare Node 22:**
 ```bash
-export NODE_ENV=production
-export PORT=4000
-export HOST=127.0.0.1                 # keep loopback unless you front it with a proxy
-export DB_PATH=/var/lib/twintrace/twintrace.db
-export SESSION_SECRET=$(openssl rand -hex 32)
-export IDP_SIGNING_SECRET=$(openssl rand -hex 32)
+npm install --omit=dev
+NODE_ENV=production npm start        # serves API + built client from client/dist
 ```
 
-`SESSION_SECRET` / `IDP_SIGNING_SECRET` are **server-side only** and must never be
-exposed in frontend environment variables or committed to Git. If unset, an
-ephemeral secret is generated at boot and all sessions expire on restart.
+### Environment variables
 
-## 4. Run
+See `.env.example` for the full list. Highlights:
 
-```bash
-npm start             # node src/index.js
-```
+| Variable | Purpose |
+| --- | --- |
+| `SESSION_SECRET`, `IDP_SIGNING_SECRET` | Server-side secrets (required in production, or sessions reset on restart). |
+| `DB_PATH` | SQLite file location. Mount a persistent volume (Render disk `/var/lib/twintrace`). |
+| `VITE_API_URL` (frontend build) | Backend API base for the SPA. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | Optional. Enables the upgrade flow. Without them checkout answers `501`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Minimal identity connection (`openid email profile` only). |
+| `SCAN_RATE_WINDOW_MS`, `SCAN_RATE_MAX` | Scan API rate limiting. |
 
-Startup performs, in order:
+Production mode requires HTTPS for the session cookie - terminate TLS at your platform's proxy.
 
-1. opens/creates the SQLite database and applies pending migrations
-2. marks experiments interrupted by a restart as failed (so the UI never polls forever)
-3. starts the login rate limiter
-4. mounts the API, the controlled fixture application and the production SPA
-5. binds the listener and recomputes the fixture origin from the actual port
+## 3. Stripe webhook (when billing is enabled)
 
-Health check: `GET /health` → `{"status":"ok","app":"TwinTrace API"}`.
+1. Create a monthly price for Premium and copy its `price_...` id into `STRIPE_PRICE_ID`.
+2. Add an endpoint pointing to `https://<your-api>/api/subscription/billing/webhook`.
+3. Subscribe it to `checkout.session.completed`, `customer.subscription.updated`,
+   `customer.subscription.deleted`.
+4. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 
-### Persistent storage
+The webhook verifies Stripe's HMAC signature with `timingSafeEqual` and rejects replays older than
+5 minutes. Premium entitlement is only ever granted server-side.
 
-- `DB_PATH` file (SQLite + `*.db-wal` / `*.db-shm` siblings) — projects, experiments, evidence, users, sessions. Back it up like any database file; the schema is migrated automatically at startup.
-- The fixture's magic-link tokens, OTP codes and inbox deliveries are **in-memory by design** and disappear on restart.
+## 4. Database
 
-## 5. Chromium notes
+Default persistence is SQLite (WAL) - a single file, safe for single-instance deployments.
 
-- The engine launches `chromium.launch({ headless: true })` with
-  `--no-sandbox --disable-dev-shm-usage` and background networking disabled.
-- The passkey scenario requires Chromium's CDP virtual authenticator; other
-  browsers are not supported for engine runs.
-- If the Chromium build is missing, experiments return
-  `CANNOT DECIDE` with a `NOT SUPPORTED`/browser-failure reason instead of failing silently.
+**PostgreSQL migration path.** The data-access wrapper (`server/src/db/index.js`) mirrors the
+better-sqlite3 surface (`run/get/all/exec/transaction`) precisely so a PostgreSQL adapter can be
+substituted without touching repositories. Migration plan:
 
-## 6. Deployment limitations (honest list)
+1. Implement `openDatabase()` against `postgres` (or `pg`) with prepared-statement equivalents.
+2. Translate the SQL in `server/src/db/migrations/*.sql` (types: `TEXT→TEXT`, `INTEGER→BIGINT`,
+   `AUTOINCREMENT`-free ids are already UUID-style text; add `ON DELETE CASCADE` as written).
+3. Keep `schema_migrations` semantics; run the same numbered files.
+4. Set `DATABASE_URL` in the adapter and deploy behind a feature flag; SQLite files can be moved
+   with any standard migration tooling (data volumes are small).
 
-- **Single process, serialized experiments.** The engine queue runs one
-  experiment at a time by design (isolation + deterministic captures).
-- **Loopback-only fixtures.** The controlled fixture and simulated providers
-  are intended for local browser contexts; they are not hardened as public
-  internet services.
-- **No HTTPS termination** is built in. If you expose the UI beyond localhost,
-  put a reverse proxy in front and keep `NODE_ENV=production` so cookies are
-  marked `Secure`.
-- **Do not claim cloud "serverless" hosting** for the engine: persistent
-  browser execution needs a long-running process with Chromium available
-  (a small VM or container works; we have not verified any specific provider
-  and make no claim about one).
-- Docker image: `node:24-slim` plus the Playwright dependency set
-  (`npx playwright install-deps chromium`) is a reasonable base; build and
-  mount a volume for the database.
+## 5. Checks after deploy
 
-## 7. Upgrades and data
-
-Migrations run automatically and are tracked in `schema_migrations`. Never
-edit applied migration files; add a new numbered file in
-`server/src/db/migrations/`.
+- `GET /health` returns `{"status":"ok"}`.
+- Register → login → `GET /api/overview` returns honest zero-state counts.
+- The scanner page works even if the backend is unreachable (local engine) - saving a report then
+  shows an explicit "backend not connected" message instead of pretending.
+- If billing configured: `/app/upgrade` shows a working checkout button; otherwise it explains
+  that payments are not configured.

@@ -1,94 +1,91 @@
-# API reference
+# TwinTrace API
 
-All endpoints are JSON over HTTP under `/api`. Authentication uses the
-`twintrace_session` HttpOnly cookie issued at login/registration. Every
-project/experiment/report access is ownership-checked at the query level.
+Base URL: `/api` · All bodies are JSON. Session auth uses an HttpOnly cookie; the extension API
+uses the `X-TwinTrace-Key` header. Every resource is scoped to the authenticated user.
 
-## Health
+Errors: `400` with `{ error, field? }` for validation failures, `401` unauthenticated,
+`403` with `upgradeRequired: true` when a premium gate applies, `404` not found,
+`429` rate limited, `501` capability not configured (e.g. payments).
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | Liveness probe (no auth) |
+## Auth
+| Method | Path | Body | Notes |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | `{ email, password, displayName? }` | 201 `{ user }` + session cookie |
+| POST | `/auth/login` | `{ email, password }` | 200 `{ user }`; failures are rate-limited |
+| POST | `/auth/logout` | - | clears the session |
+| GET | `/auth/me` | - | 200 `{ user }` or 401 |
+| POST | `/auth/change-password` | `{ currentPassword, newPassword }` | |
+| POST | `/auth/logout-all` | - | revokes all sessions |
 
-## Authentication
+## Workspace
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/overview` | Real counts: `{ apps: {total, reviewed, needingAttention, highRisk}, scans: {total, highRisk, byLevel}, recentScans[], permissionChanges[], googleConnection }` |
 
-| Method | Path | Body | Description |
-|---|---|---|---|
-| POST | `/api/auth/register` | `{ email, password, displayName? }` | Create account + session. 409 on duplicate email. Password >= 8 chars. |
-| POST | `/api/auth/login` | `{ email, password }` | Session cookie. 401 generic error for unknown account or wrong password. 429 after repeated failures (rate limit, per IP+email). |
-| POST | `/api/auth/logout` | — | Destroys the current session. |
-| GET | `/api/auth/me` | — | Current user (401 if anonymous). |
-| POST | `/api/auth/change-password` | `{ currentPassword, newPassword }` | Verifies current password, rehashes with scrypt. |
-| POST | `/api/auth/logout-all` | — | Revokes every session of the user. |
+## OAuth URL scans
+| Method | Path | Body/Query | Notes |
+| --- | --- | --- | --- |
+| POST | `/scans/analyze` | `{ url }` | Assessment only - nothing stored. Rate limited. |
+| POST | `/scans` | `{ url }` | Analyze + save sanitized report (free plan caps stored reports server-side). 201 `{ id, createdAt, assessment }`. |
+| GET | `/scans` | - | `{ scans[], counts }` newest first |
+| GET | `/scans/:id` | - | single report |
+| DELETE | `/scans/:id` | - | remove |
 
-Cookie attributes: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` from
-`SESSION_TTL_DAYS`; `Secure` added when `NODE_ENV=production`.
-
-## Projects
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/projects` | List own projects with experiment counts. |
-| POST | `/api/projects` | Create `{ name (2-80), description? (<=500) }`. |
-| GET | `/api/projects/:id` | Project + its experiments (404 for foreign projects). |
-| PATCH | `/api/projects/:id` | Update name/description. |
-| DELETE | `/api/projects/:id` | Delete project and cascade-delete its experiments. |
-
-## Experiments
-
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/experiments` | Start `{ projectId, scenario, variant }`. Returns 202 with the experiment id. Scenarios: `signup`, `password`, `oauth`, `magic`, `otp-email`, `otp-sms`, `passkey`, `sso`. Variants: `leaky`, `fixed`, `noisy`. Experiments are serialized through the engine queue. |
-| GET | `/api/experiments?projectId=&scenario=&result=&status=` | List own experiments (most recent first). |
-| GET | `/api/experiments/:id` | Full experiment: result, summary, reason, findings, violations, destinations, runs (with every captured request). |
-| GET | `/api/experiments/:id/status` | Light payload for polling: `status`, `result`, `progress` (`currentRun`, `completedRuns`, `totalRuns`). |
-| GET | `/api/experiments/:id/report.json` | Download the structured JSON report (completed experiments only). |
-| GET | `/api/experiments/:id/report.pdf` | Download the branded PDF report (completed experiments only). |
-
-Experiment lifecycle: `queued → running → completed | failed`.
-`result` (on completion) is `PASS`, `FAIL` or `CANNOT DECIDE`.
-
-### Finding object
-
+Assessment shape (abridged):
 ```json
 {
-  "destination": "analytics.test",
-  "path": "/collect",
-  "method": "POST",
-  "field": "value",
-  "influence": "EMAIL",
-  "approved": false,
-  "kind": "suspected_representation_match",
-  "correlation": "encoded",
-  "note": "EMAIL-dependent request reached analytics.test, which is not an approved destination for EMAIL.",
-  "evidence": {
-    "baselineValue": "…",
-    "comparisonValue": "…",
-    "comparedRun": "B"
-  }
+  "endpoint": { "host": "accounts.google.com", "path": "/o/oauth2/v2/auth" },
+  "provider": { "provider": "Google", "isGoogle": true, "endpointKnown": true },
+  "isCallbackUrl": false,
+  "params": { "clientId": "...", "redirectUri": "...", "responseType": "code",
+               "scopes": [ { "id": "...", "known": true, "service": "Gmail",
+                             "sensitivity": "high", "capabilities": ["..."], "docs": "https://..." } ],
+               "statePresent": true, "pkce": { "present": true, "method": "S256" } },
+  "findings": [ { "level": "High", "source": "verified", "title": "...", "permission": "...",
+                  "reason": "...", "impact": "...", "evidence": "...", "action": "..." } ],
+  "counts": { "High": 1 },
+  "overall": { "level": "High", "summary": "..." },
+  "warnings": [], "limitations": ["..."]
 }
 ```
 
-`kind` is one of: `observed_dependency`, `suspected_representation_match`,
-`expected_protocol_randomness`, `expected_protocol_behavior`,
-`unexplained_variation`.
+## Connected applications
+| Method | Path | Body | Notes |
+| --- | --- | --- | --- |
+| GET | `/apps` | - | `{ apps[], counts }` |
+| POST | `/apps` | `{ name, developer?, homepage?, connectionType, grantedScopes?, source?, notes? }` | Risk computed server-side from the recorded scopes. `connectionType`: `sign_in_only \| data_access \| unknown`. |
+| PATCH | `/apps/:id` | partial fields | re-computes risk when scopes change |
+| POST | `/apps/:id/review` | `{ status }` | sets review status + timestamp |
+| DELETE | `/apps/:id` | - | |
 
-## Statistics & Lab metadata
+## Subscription & billing
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/subscription` | `{ plan, premium, status, entitlements, currentPeriodEnd, paymentProviderConfigured, priceCents }` |
+| GET | `/subscription/billing/history` | `{ items[] }` |
+| POST | `/subscription/billing/checkout` | Stripe Checkout session when configured; `501` with a clear message otherwise. |
+| POST | `/subscription/billing/webhook` | Sessionless. Verifies `Stripe-Signature` (HMAC-SHA256, 5-minute tolerance). Handles `checkout.session.completed`, `customer.subscription.updated|deleted`. |
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/stats` | Own counts: projects, completed experiments, PASS/FAIL/CANNOT DECIDE, scenario/variant breakdown, recent activity. |
-| GET | `/api/lab/scenarios` | All scenario metadata (explanations, flow diagram nodes/edges, components, synthetic inputs, run plans, destination policy, limitations, support status). |
-| GET | `/api/lab/scenarios/:id` | Single scenario metadata (404 for unknown ids). |
+## Extension API (header `X-TwinTrace-Key`, premium)
+| Method | Path | Body | Notes |
+| --- | --- | --- | --- |
+| POST | `/extension/assess` | `{ url }` | classification via the shared engine |
+| POST | `/extension/events` | `{ type: "oauth_detected", url }` | stores a sanitized scan (source `extension`); other event types are acknowledged but not stored (extension keeps them locally) |
 
-## Controlled fixture application
+## Extension keys
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/keys` | list active keys (prefix only) |
+| POST | `/keys` | premium-gated; the full key is returned exactly once |
+| POST | `/keys/:id/revoke` | |
 
-Served under `/fixture` (loopback only; driven by the engine, also viewable
-in a browser): `/fixture/signup`, `/fixture/password`, `/fixture/oauth`,
-`/fixture/magic`, `/fixture/otp-email`, `/fixture/otp-sms`,
-`/fixture/passkey`, `/fixture/sso`, `/fixture/inbox?mailbox=…`,
-plus internal endpoints under `/fixture/api/...` and `/fixture/__inbox/...`.
-The simulated providers (reachable through the network control as
-`https://accounts.oauth-sim.test` and `https://sso.corpsim.test`) are proxied
-to `/fixture/__idp__/...` and `/fixture/__sso__/...` and implement authorize /
-consent / approve / token / userinfo with PKCE (S256) and state validation.
+## Account
+| Method | Path | Body | Notes |
+| --- | --- | --- | --- |
+| DELETE | `/account` | `{ confirm: "DELETE" }` | irreversible: removes account, sessions, scans, apps, keys, subscription/billing records |
+
+## Preserved development/testing capabilities
+`/projects`, `/experiments` (+ `/status`, `/report.json`, `/report.pdf`), `/lab`, `/stats`,
+`/privacy-guard`, `/intelligence`, `/validation`, `/fixture` - the differential experiment engine
+and Authentication Lab, kept for development and testing; not part of the product navigation.
+See docs/AUDIT.md.

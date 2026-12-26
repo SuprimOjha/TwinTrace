@@ -1,9 +1,22 @@
+# TwinTrace frontend - static SPA deployed to Netlify.
+# The Express backend runs as a SEPARATE service (see render.yaml / Dockerfile):
+# Netlify's static hosting cannot run the Node.js API.
+#
+# After deploying the backend, set the build environment variable
+#   VITE_API_URL = https://<your-api-service>/api
+# so the frontend talks to it. Without it the app assumes same-origin /api.
+
 [build]
   command = "npm run build"
   publish = "client/dist"
 
 [build.environment]
   NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/needs-backend"
+  status = 404
 
 [[redirects]]
   from = "/*"
