@@ -74,7 +74,47 @@ flowchart LR
 | ✅ **PASS** | No unauthorized data transfer detected during testing |
 | ❌ **FAIL** | Evidence of an unauthorized data transfer detected |
 | ⚠️ **UNCERTAIN** | Further investigation is required |
+## The Four-Run Test
 
+| Run | Test Data | Purpose |
+|---|---|---|
+| A1 | Email A, Phone A | Records the starting behaviour |
+| A2 | Email A, Phone A again | Finds random changes |
+| B | Email B, Phone A | Shows what depends on the email |
+| C | Email A, Phone B | Shows what depends on the phone |
+
+If network data changes only when the email or phone changes, it depends on that value.
+
+## Demo Scenarios
+
+| Version | Behaviour | Expected Result |
+|---|---|:---:|
+| Leaky | Sends a scrambled email to an unapproved destination before submission | ❌ FAIL |
+| Fixed | Sends data only to approved destinations | ✅ PASS |
+| Noisy | Also sends a random value | ⚠️ UNCERTAIN |
+
+## Approved Data Flows
+
+| Data | Approved Destination |
+|---|---|
+| Email | Mail service |
+| Phone | SMS service |
+
+An **Influence Map** shows which data affects which destination and field.
+
+## Limitations
+
+- The MVP tests only the built-in demo signup form.
+- It cannot see how a company's server shares data later.
+- It tests only the actions included in the script.
+- A PASS result does not guarantee that an application is completely safe.
+
+## Business Model (Planned)
+
+- **Free:** Manual tests for students
+- **Team:** Automated checks before each release
+- **Agency:** Testing across multiple client projects
+- **Setup Service:** Help with configuration and reports
 ## Tech Stack
 
 | Layer | Technology |
