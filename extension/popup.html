@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TwinTrace Inspector</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <img src="icon.png" alt="TwinTrace" />
+        <span>TwinTrace Inspector</span>
+      </div>
+      <span class="pill">Local only</span>
+    </header>
+
+    <main class="main">
+      <p class="lead">
+        Checks the current tab or a pasted Google login link locally. Nothing is sent or saved.
+      </p>
+
+      <label class="label" for="url-input">Authorization URL</label>
+      <textarea id="url-input" rows="3" placeholder="https://accounts.google.com/o/oauth2/v2/auth?..."></textarea>
+
+      <div class="actions">
+        <button id="check-tab" class="btn btn-soft" type="button">Check current tab</button>
+        <button id="load-example" class="btn btn-ghost" type="button">Load example</button>
+      </div>
+
+      <div id="result" class="card hidden"></div>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

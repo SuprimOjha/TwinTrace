@@ -1,0 +1,150 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  width: 380px;
+  background: #faf8f7;
+  color: #33302e;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #ffffff;
+  border-bottom: 1px solid #eae5e1;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.brand img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.pill {
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: #d4f1ff;
+  color: #0043d2;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.main {
+  padding: 14px;
+}
+
+.lead {
+  margin: 0 0 12px;
+  color: #4a4441;
+  font-size: 12.5px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d8d1cc;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #33302e;
+  font: inherit;
+  font-size: 12px;
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: none;
+  border-color: #0064f0;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.btn {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 9999px;
+  border: 0;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-soft {
+  background: #0064f0;
+  color: #ffffff;
+}
+
+.btn-ghost {
+  background: #ffffff;
+  color: #33302e;
+  border: 1px solid #d8d1cc;
+}
+
+.card {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #eae5e1;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.hidden { display: none; }
+
+.meta {
+  font-size: 12px;
+  margin-bottom: 10px;
+  word-break: break-all;
+}
+
+.meta strong {
+  display: block;
+  color: #756d69;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.scope-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid #eae5e1;
+  font-size: 12px;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-ok { background: #edf7f0; color: #155724; }
+.badge-warn { background: #fef8ec; color: #854405; }
+.badge-unknown { background: #faf8f7; color: #4a4441; border: 1px solid #eae5e1; }

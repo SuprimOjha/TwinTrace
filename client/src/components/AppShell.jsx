@@ -8,6 +8,7 @@ const NAV_ICONS = {
   lab: "M9 3h6v5l4 10a2 2 0 0 1-2 3H7a2 2 0 0 1-2-3L9 8V3z",
   experiments: "M12 8v4l3 3M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9z",
   reports: "M6 2h9l5 5v15H6V2zM14 2v6h6",
+  billing: "M3 6h18v12H3V6zm0 4h18",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8-3a8 8 0 0 1-.4 2.4l2 1.6-2 3.4-2.4-1a8 8 0 0 1-2 1.2L14.8 22h-4l-.4-2.4a8 8 0 0 1-2-1.2l-2.4 1-2-3.4 2-1.6A8 8 0 0 1 4 12a8 8 0 0 1 .4-2.4l-2-1.6 2-3.4 2.4 1a8 8 0 0 1 2-1.2L9.2 2h4l.4 2.4a8 8 0 0 1 2 1.2l2.4-1 2 3.4-2 1.6A8 8 0 0 1 20 9z"
 };
 
@@ -35,6 +36,7 @@ export default function AppShell() {
     "/app/lab": "Authentication Lab",
     "/app/experiments": "Experiment history",
     "/app/reports": "Reports",
+    "/app/billing": "Plans & Billing",
     "/app/settings": "Account settings"
   }[location.pathname] ?? "TwinTrace";
 
@@ -63,6 +65,9 @@ export default function AppShell() {
             <NavIcon path={NAV_ICONS.reports} /> Reports
           </NavLink>
           <div className="nav-section">Account</div>
+          <NavLink to="/app/billing" data-tour="nav-billing" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.billing} /> Plans &amp; Billing
+          </NavLink>
           <NavLink to="/app/settings" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <NavIcon path={NAV_ICONS.settings} /> Settings
           </NavLink>

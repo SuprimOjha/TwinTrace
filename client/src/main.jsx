@@ -19,6 +19,7 @@ import ExperimentRunning from "./pages/ExperimentRunning.jsx";
 import ExperimentResult from "./pages/ExperimentResult.jsx";
 import History from "./pages/History.jsx";
 import Reports from "./pages/Reports.jsx";
+import Billing from "./pages/Billing.jsx";
 import Settings from "./pages/Settings.jsx";
 import "./styles.css";
 
@@ -64,6 +65,7 @@ function App() {
             <Route path="experiments/:id/running" element={<ExperimentRunning />} />
             <Route path="experiments/:id" element={<ExperimentResult />} />
             <Route path="reports" element={<Reports />} />
+            <Route path="billing" element={<Billing />} />
             <Route path="settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
