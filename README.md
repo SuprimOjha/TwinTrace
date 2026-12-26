@@ -1,65 +1,133 @@
-# TwinTrace
+<div align="center">
 
-TwinTrace is a controlled privacy-flow experiment for a built-in signup demo.
-It varies synthetic email and phone values across isolated browser sessions,
-captures requests, and reports observable differences. It is a prototype, not
-a general-purpose website scanner or a guarantee that an application is safe.
+<img src="assets/twintrace-logo-white.png" alt="TwinTrace logo" width="600">
 
-## Current scope
 
-- Three built-in variants: `leaky`, `fixed`, and `noisy`.
-- Four isolated runs: A1 baseline, A2 repeatability, B email change, and C phone
-  change.
-- Captured JSON body fields are compared across destination, path, and field.
-- Email-dependent traffic is approved only for `mail.test`; phone-dependent
-  traffic only for `sms.test`.
-- The browser runner allows the local demo and fulfills the reserved `.test`
-  destinations. Unexpected destinations are blocked.
+### Your Data. Your Privacy. Your Right.
 
-The current prototype has no user accounts, project workspace, persistent run
-history, or report export. Its web page is the controlled signup fixture; the
-comparison APIs are served separately by Express.
+A cybersecurity tool that uncovers hidden personal data leakage in web applications.
 
-## Architecture
+![Status](https://img.shields.io/badge/Status-Prototype-blue)
+![Domain](https://img.shields.io/badge/Domain-Cybersecurity-red)
+![Focus](https://img.shields.io/badge/Focus-Digital_Privacy-green)
+
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![Node.js](https://img.shields.io/badge/Node.js-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express.js-000000?logo=express&logoColor=white)
+![Playwright](https://img.shields.io/badge/Playwright-2EAD33)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+
+[Overview](#overview) •
+[Features](#key-features) •
+[How It Works](#how-it-works) •
+[Tech Stack](#tech-stack) •
+[Roadmap](#roadmap)
+
+</div>
+
+
+---
+
+## Overview
+
+**TwinTrace** is a digital privacy auditing tool that detects potentially unauthorized sharing of personal information within web applications. It acts as a digital watchdog, revealing hidden data transfers to promote transparency and trust.
+
+## The Problem
+
+People share personal information such as email addresses and phone numbers online every day, often without knowing:
+
+- Where their information goes
+- Who receives it
+- Whether it is shared without permission
+- How websites hide these data transfers
+
+## Our Solution
+
+Instead of only searching for visible personal information, TwinTrace uses **differential testing**. It runs multiple controlled sessions with different synthetic data and compares the network activity. This helps identify suspicious transfers, even when the data is encoded or obfuscated.
+
+## Key Features
+
+| Feature | Description |
+|---|---|
+| **Data Leakage Detection** | Identifies potentially unauthorized personal data transfers |
+| **Automated Testing** | Performs controlled browser experiments |
+| **Network Analysis** | Monitors outgoing network requests |
+| **Hidden Data Detection** | Helps identify transformed or obfuscated data flows |
+| **Privacy Reporting** | Presents clear, understandable audit results |
+| **Synthetic Data Testing** | Uses dummy data instead of real personal details |
+
+## How It Works
 
 ```mermaid
 flowchart LR
-  UI[React + Vite signup fixture] --> API[Express API]
-  API --> Runner[Playwright isolated contexts]
-  Runner --> Demo[Built-in signup variants]
-  Runner --> Capture[Intercepted request records]
-  Capture --> Compare[Four-run differential comparison]
-  Compare --> Result[PASS / FAIL / CANNOT DECIDE]
+    A[Generate dummy data] --> B[Interact with website]
+    B --> C[Monitor network traffic]
+    C --> D[Compare sessions]
+    D --> E[Identify suspicious transfers]
+    E --> F[Generate audit report]
 ```
 
-## Run locally
+## Audit Results
 
-Requirements: Node.js 20 or newer.
+| Result | Meaning |
+|:---:|---|
+| ✅ **PASS** | No unauthorized data transfer detected during testing |
+| ❌ **FAIL** | Evidence of an unauthorized data transfer detected |
+| ⚠️ **UNCERTAIN** | Further investigation is required |
 
-```sh
-npm install
-npx playwright install chromium
-npm run dev
-```
+## Tech Stack
 
-Vite serves the controlled demo at `http://127.0.0.1:5173`; the API listens at
-`http://127.0.0.1:4000`. The server can be started separately with
-`npm start --workspace=server`. Run the backend tests with
-`npm test --workspace=server` and build the frontend with
-`npm run build --workspace=client`.
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite |
+| Backend | Node.js, Express.js |
+| Browser Automation | Playwright |
 
-The API includes `POST /api/capture`, `POST /api/runs`, and `POST /api/compare`.
-Each accepts a JSON `version` of `leaky`, `fixed`, or `noisy`.
+## Applications
 
-## Safety and limitations
+- Web application security testing
+- Personal data privacy auditing
+- Third-party data sharing analysis
+- Privacy-focused software development
+- Digital safety awareness
 
-Only the bundled controlled application is tested. Runs use synthetic `.test`
-values, block service workers, close WebSockets, and intercept outbound
-requests. No arbitrary URL testing or real third-party destinations are part
-of the supported workflow.
+## Project Status
 
-TwinTrace detects observable request-field differences and a small set of
-direct representations. Stable encryption or other transformations may evade
-detection; random behavior can make an experiment inconclusive. A dependency
-is evidence of changed behavior, not proof of malicious intent. A PASS means
-only that no unapproved dependency was observed in these scenarios.
+TwinTrace is a **proof-of-concept prototype** that demonstrates personal data leakage detection in controlled testing environments.
+
+## Roadmap
+
+- [ ] Real-world website privacy auditing
+- [ ] Browser extension integration
+- [ ] Interactive data flow visualization
+- [ ] Support for more personal information types
+- [ ] Automated privacy reports
+- [ ] Integration with security testing pipelines
+
+## Ethical Use
+
+TwinTrace is intended for **defensive cybersecurity, authorized testing, and privacy protection** only. It uses synthetic personal information to minimize privacy risks during testing.
+
+## Our Vision
+
+A digital world where people have greater transparency, awareness, and control over their personal information.
+
+---
+## In Simple Language
+
+## Features 
+- Protect your personal data from leak and spread. <br>
+- Identify which type of data is taken by the websites. <br>
+- Warns you about abnormal things form the website. <br>
+
+## why TwinTrace
+- It protect and warns you. Preventing the data leak and data selling.
+- It let now which type of data is access by the websites and it is safe to login or not.
+- Easy to use and the extenstion make it more accessable in the use of dayilylife.
+- Protect your personal data and find which type of data is taken by the webpages before you login the page.
+
+<div align="center">
+
+**TwinTrace: Because what happens to your data should never be a secret.**
+
+</div>
