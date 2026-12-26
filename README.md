@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.png" alt="TwinTrace logo" width="180">
+
 # TwinTrace
 
 ### Your Data. Your Privacy. Your Right.
