@@ -104,3 +104,19 @@ TwinTrace is a **proof-of-concept prototype** that demonstrates personal data le
 - [ ] Support for more personal information types
 - [ ] Automated privacy reports
 - [ ] Integration with security testing pipelines
+
+## Ethical Use
+
+TwinTrace is intended for **defensive cybersecurity, authorized testing, and privacy protection** only. It uses synthetic personal information to minimize privacy risks during testing.
+
+## Our Vision
+
+A digital world where people have greater transparency, awareness, and control over their personal information.
+
+---
+
+<div align="center">
+
+**TwinTrace: Because what happens to your data should never be a secret.**
+
+</div>
