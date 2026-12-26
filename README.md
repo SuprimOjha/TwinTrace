@@ -114,6 +114,18 @@ TwinTrace is intended for **defensive cybersecurity, authorized testing, and pri
 A digital world where people have greater transparency, awareness, and control over their personal information.
 
 ---
+## In Simple Language
+
+## Features 
+- Protect your personal data from leak and spread. <br>
+- Identify which type of data is taken by the websites. <br>
+- Warns you about abnormal things form the website. <br>
+
+## why TwinTrace
+- It protect and warns you. Preventing the data leak and data selling.
+- It let now which type of data is access by the websites and it is safe to login or not.
+- Easy to use and the extenstion make it more accessable in the use of dayilylife.
+- Protect your personal data and find which type of data is taken by the webpages before you login the page.
 
 <div align="center">
 
