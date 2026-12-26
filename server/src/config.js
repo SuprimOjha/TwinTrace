@@ -36,6 +36,24 @@ export function loadConfig(env = process.env) {
       windowMs: Number(env.LOGIN_RATE_WINDOW_MS || 15 * 60 * 1000),
       maxFailures: Number(env.LOGIN_RATE_MAX_FAILURES || 5)
     },
+    // Billing (Stripe-compatible REST integration). All values are
+    // server-side only and never reach the frontend.
+    stripe: {
+      secretKey: env.STRIPE_SECRET_KEY || null,
+      webhookSecret: env.STRIPE_WEBHOOK_SECRET || null,
+      priceId: env.STRIPE_PRICE_ID || null
+    },
+    // Google identity connection (minimal scopes: openid email profile).
+    // Used ONLY for linking an account for connected-app review context;
+    // TwinTrace never requests Gmail or other data scopes for itself.
+    googleOAuth: {
+      clientId: env.GOOGLE_CLIENT_ID || null,
+      clientSecret: env.GOOGLE_CLIENT_SECRET || null
+    },
+    scanRateLimit: {
+      windowMs: Number(env.SCAN_RATE_WINDOW_MS || 60_000),
+      max: Number(env.SCAN_RATE_MAX || 30)
+    },
     logLevel: env.LOG_LEVEL || (production ? "info" : "debug")
   };
 }

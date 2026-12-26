@@ -10,8 +10,16 @@ import {
   createProjectsRepo,
   createExperimentsRepo
 } from "./repos/index.js";
+import {
+  createScansRepo,
+  createAppsRepo,
+  createKeysRepo,
+  createBillingRepo
+} from "./repos/oauthRepos.js";
 import { createAuthMiddleware } from "./auth/middleware.js";
 import { createLoginRateLimiter } from "./auth/rateLimit.js";
+import { createApiRateLimiter, rateLimitMiddleware } from "./auth/apiRateLimit.js";
+import { createEntitlements } from "./auth/entitlements.js";
 import { createAuthRoutes } from "./routes/auth.js";
 import { createProjectRoutes } from "./routes/projects.js";
 import { createExperimentRoutes } from "./routes/experiments.js";
@@ -20,6 +28,13 @@ import { createLabRoutes } from "./routes/lab.js";
 import { createPrivacyGuardRoutes } from "./routes/privacyGuard.js";
 import { createIntelligenceRoutes } from "./routes/intelligence.js";
 import { createValidationRoutes } from "./routes/validation.js";
+import { createScanRoutes } from "./routes/scans.js";
+import { createAppRoutes } from "./routes/apps.js";
+import { createOverviewRoutes } from "./routes/overview.js";
+import { createSubscriptionRoutes } from "./routes/subscription.js";
+import { createExtensionRoutes } from "./routes/extension.js";
+import { createKeyRoutes } from "./routes/keys.js";
+import { createAccountRoutes } from "./routes/account.js";
 import { createFixtureRouter } from "./fixtures/app.js";
 import { createExperimentQueue } from "./engine/queue.js";
 import { buildJsonReport } from "./reports/json.js";
@@ -37,6 +52,9 @@ export function createApp(context) {
 
   app.disable("x-powered-by");
   app.set("trust proxy", false);
+
+  // Stripe webhook must receive the raw body for signature verification.
+  app.use("/api/subscription/billing/webhook", express.raw({ type: "*/*", limit: "256kb" }));
   app.use(express.json({ limit: "64kb" }));
 
   const auth = createAuthMiddleware({ config, repos });
@@ -53,6 +71,22 @@ export function createApp(context) {
   app.use("/api/privacy-guard", createPrivacyGuardRoutes({ database: context.database, auth, config }));
   app.use("/api/intelligence", createIntelligenceRoutes({ auth }));
   app.use("/api/validation", createValidationRoutes({ database: context.database, auth }));
+
+  // ---- OAuth security platform ----------------------------------------------
+  const scanRateLimiter = createApiRateLimiter(config.scanRateLimit);
+  const entitlements = createEntitlements({ repos });
+
+  app.use("/api/overview", createOverviewRoutes({ repos, auth, config }));
+  app.use(
+    "/api/scans",
+    rateLimitMiddleware(scanRateLimiter),
+    createScanRoutes({ repos, auth, entitlements, scanRateLimiter })
+  );
+  app.use("/api/apps", createAppRoutes({ repos, auth }));
+  app.use("/api/subscription", createSubscriptionRoutes({ repos, auth, entitlements, config }));
+  app.use("/api/extension", createExtensionRoutes({ repos, auth, entitlements }));
+  app.use("/api/keys", createKeyRoutes({ repos, auth, entitlements }));
+  app.use("/api/account", createAccountRoutes({ database: context.database, repos, auth }));
 
   // ---- Report downloads -----------------------------------------------------
   app.get("/api/experiments/:id/report.json", auth.requireAuth, (req, res) => {
@@ -154,7 +188,11 @@ export async function startServer(overrides = {}) {
     users: createUsersRepo(database),
     sessions: createSessionsRepo(database),
     projects: createProjectsRepo(database),
-    experiments: createExperimentsRepo(database)
+    experiments: createExperimentsRepo(database),
+    scans: createScansRepo(database),
+    apps: createAppsRepo(database),
+    keys: createKeysRepo(database),
+    billing: createBillingRepo(database)
   };
   repos.experiments.resetRunning();
 
