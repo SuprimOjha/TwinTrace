@@ -162,8 +162,6 @@ async function captureDescriptionRun(url, selector, value, runName) {
 
     opened.startCapture();
     await locator.fill(value, { timeout: 8000 });
-    await locator.dispatchEvent("input");
-    await locator.dispatchEvent("change");
     await locator.evaluate((element) => element.blur());
     await page.waitForTimeout(1200);
 
