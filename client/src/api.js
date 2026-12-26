@@ -330,6 +330,116 @@ function handleStaticDemo(path, { method = "GET", body } = {}) {
     return { scenario: STATIC_SCENARIOS.find((s) => s.id === id) || STATIC_SCENARIOS[0] };
   }
 
+  if (path === "/privacy-guard/settings" && method === "GET") {
+    return { settings: store.pgSettings || { mode: "warning", blockHighRisk: true, warnMediumRisk: true } };
+  }
+
+  if (path === "/privacy-guard/settings" && method === "PUT") {
+    store.pgSettings = { ...body, updatedAt: Date.now() };
+    saveDemoStore(store);
+    return { settings: store.pgSettings };
+  }
+
+  if (path === "/privacy-guard/scans") {
+    return { scans: store.pgScans || [] };
+  }
+
+  if (path === "/privacy-guard/analyze" && method === "POST") {
+    const reqs = Array.isArray(body?.requests) ? body.requests : [];
+    const targetUrl = String(body?.targetUrl || "");
+    let host = "";
+    try { host = new URL(targetUrl).hostname; } catch { host = targetUrl; }
+    const hasThirdPartySecret = reqs.some((r) => {
+      try {
+        const u = new URL(r.url);
+        const third = u.hostname !== host;
+        const bStr = JSON.stringify(r.body || {});
+        return third && /password|token|card/i.test(bStr);
+      } catch { return false; }
+    });
+    const mode = body?.mode || store.pgSettings?.mode || "warning";
+    const overallRisk = hasThirdPartySecret ? "Critical" : "Low";
+    const decision = mode === "monitoring" ? "Allow" : hasThirdPartySecret ? (mode === "protection" ? "Block" : "Warn and Require Review") : "Allow";
+    const assessment = {
+      targetUrl,
+      mode,
+      overallRisk,
+      decision,
+      decisionSummary: decision === "Block"
+        ? "Protection Mode blocked this action due to sensitive data sent to a third party."
+        : decision === "Warn and Require Review"
+          ? "Suspicious third-party data sharing detected. Review before continuing."
+          : "No sensitive data misuse detected in available observations.",
+      detections: hasThirdPartySecret
+        ? [{ field: "card_number", category: "Category C", categoryName: "Financial information", observationType: "direct", confidence: "high", location: "request_body", destination: "ads.test", redactedSample: "[REDACTED]" }]
+        : [{ field: "email", category: "Category A", categoryName: "Personal identification", observationType: "direct", confidence: "high", location: "request_body", destination: host, redactedSample: "al***st" }],
+      destinations: reqs.map((r) => {
+        let dHost = host;
+        try { dHost = new URL(r.url).hostname; } catch {}
+        return { domain: dHost, service: dHost === host ? "First-party server" : dHost, thirdParty: dHost !== host, requestCount: 1, riskExplanation: dHost === host ? "First-party server" : "Third-party destination" };
+      })
+    };
+    store.pgScans = [{ id: `pg-${Date.now().toString(36)}`, target: targetUrl, ...assessment, createdAt: Date.now() }, ...(store.pgScans || [])].slice(0, 20);
+    saveDemoStore(store);
+    return { assessment };
+  }
+
+  if (path === "/intelligence/pricing/analyze" && method === "POST") {
+    const seats = Number(body?.teamSeats) || 1;
+    const plans = (body?.plans || []).map((p) => {
+      const m = Number(p.monthlyPrice ?? 0);
+      const a = Number(p.annualPrice ?? m * 12);
+      const inc = Number(p.includedSeats ?? 1);
+      const extra = Number(p.extraSeatPrice ?? 0);
+      const teamMonthly = m + Math.max(0, seats - inc) * extra;
+      return {
+        ...p,
+        baseMonthlyPrice: m,
+        annualTotal12Mo: a,
+        annualDiscountPct: m > 0 ? Math.max(0, Math.round(((m - a / 12) / m) * 100)) : 0,
+        teamMonthlyTotal: teamMonthly,
+        teamAnnualTotal: teamMonthly * 12
+      };
+    });
+    return { analysis: { targetName: body?.targetName || "Website", plans, hiddenCostWarnings: [], transparencyScore: 83 } };
+  }
+
+  if (path === "/intelligence/policy/analyze" && method === "POST") {
+    const pp = String(body?.privacyPolicyText || "").toLowerCase();
+    const obs = Array.isArray(body?.observedDestinations) ? body.observedDestinations : [];
+    const comparisons = obs.map((o) => {
+      const ok = pp.includes(o.domain) || (o.domain.includes("analytics") && pp.includes("analytics"));
+      return {
+        destination: o.domain,
+        whatWebsiteSays: ok ? "Disclosed in privacy policy." : "No clear reference found in policy.",
+        whatTwinTraceObserves: `Observed ${o.requestCount || 1} request(s).`,
+        result: pp ? (ok ? "Consistent with disclosed behavior" : "Potentially inconsistent") : "Disclosure not found"
+      };
+    });
+    const googleServices = obs
+      .filter((o) => o.domain.includes("google"))
+      .map((o) => ({ serviceName: o.service || o.domain, observedDomain: o.domain, requestBehavior: "1 request(s)", disclosureStatus: pp.includes("google") ? "Clear" : "Not found" }));
+    return { analysis: { comparisons, googleServices } };
+  }
+
+  if (path === "/validation" && method === "GET") {
+    return { entries: store.validationEntries || [] };
+  }
+
+  if (path === "/validation" && method === "POST") {
+    const entry = { id: `val-${Date.now().toString(36)}`, kind: body?.kind, title: body?.title, payload: body?.payload || {}, createdAt: Date.now() };
+    store.validationEntries = [entry, ...(store.validationEntries || [])];
+    saveDemoStore(store);
+    return { entry };
+  }
+
+  if (path.startsWith("/validation/") && method === "DELETE") {
+    const id = path.split("/")[2];
+    store.validationEntries = (store.validationEntries || []).filter((e) => e.id !== id);
+    saveDemoStore(store);
+    return { ok: true };
+  }
+
   return {};
 }
 
@@ -395,7 +505,19 @@ export const api = {
   createExperiment: (payload) => request("/experiments", { method: "POST", body: payload }),
 
   labScenarios: () => request("/lab/scenarios"),
-  labScenario: (id) => request(`/lab/scenarios/${id}`)
+  labScenario: (id) => request(`/lab/scenarios/${id}`),
+
+  privacyGuardSettings: () => request("/privacy-guard/settings"),
+  savePrivacyGuardSettings: (payload) => request("/privacy-guard/settings", { method: "PUT", body: payload }),
+  privacyGuardScans: () => request("/privacy-guard/scans"),
+  analyzePrivacyGuard: (payload) => request("/privacy-guard/analyze", { method: "POST", body: payload }),
+
+  analyzePricing: (payload) => request("/intelligence/pricing/analyze", { method: "POST", body: payload }),
+  analyzePolicy: (payload) => request("/intelligence/policy/analyze", { method: "POST", body: payload }),
+
+  validationEntries: () => request("/validation"),
+  createValidationEntry: (payload) => request("/validation", { method: "POST", body: payload }),
+  deleteValidationEntry: (id) => request(`/validation/${id}`, { method: "DELETE" })
 };
 
 export const SCENARIO_LABELS = {

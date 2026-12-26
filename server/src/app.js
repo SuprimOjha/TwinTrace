@@ -17,6 +17,9 @@ import { createProjectRoutes } from "./routes/projects.js";
 import { createExperimentRoutes } from "./routes/experiments.js";
 import { createStatsRoutes } from "./routes/stats.js";
 import { createLabRoutes } from "./routes/lab.js";
+import { createPrivacyGuardRoutes } from "./routes/privacyGuard.js";
+import { createIntelligenceRoutes } from "./routes/intelligence.js";
+import { createValidationRoutes } from "./routes/validation.js";
 import { createFixtureRouter } from "./fixtures/app.js";
 import { createExperimentQueue } from "./engine/queue.js";
 import { buildJsonReport } from "./reports/json.js";
@@ -47,6 +50,9 @@ export function createApp(context) {
   app.use("/api/experiments", createExperimentRoutes({ repos, auth, queue: context.queue, config }));
   app.use("/api/stats", createStatsRoutes({ repos, auth }));
   app.use("/api/lab", createLabRoutes({ auth }));
+  app.use("/api/privacy-guard", createPrivacyGuardRoutes({ database: context.database, auth }));
+  app.use("/api/intelligence", createIntelligenceRoutes({ auth }));
+  app.use("/api/validation", createValidationRoutes({ database: context.database, auth }));
 
   // ---- Report downloads -----------------------------------------------------
   app.get("/api/experiments/:id/report.json", auth.requireAuth, (req, res) => {
@@ -164,7 +170,7 @@ export async function startServer(overrides = {}) {
 
   const fixtureRouter = createFixtureRouter({ config });
 
-  const context = { config, repos, rateLimiter, queue, fixtureRouter };
+  const context = { config, database, repos, rateLimiter, queue, fixtureRouter };
   const app = createApp(context);
 
   const server = app.listen(config.port, config.host);

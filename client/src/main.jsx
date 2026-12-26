@@ -21,6 +21,10 @@ import History from "./pages/History.jsx";
 import Reports from "./pages/Reports.jsx";
 import Billing from "./pages/Billing.jsx";
 import Settings from "./pages/Settings.jsx";
+import PrivacyGuard from "./pages/PrivacyGuard.jsx";
+import PricingIntelligence from "./pages/PricingIntelligence.jsx";
+import PrivacyPolicies from "./pages/PrivacyPolicies.jsx";
+import ValidationWorkspace from "./pages/ValidationWorkspace.jsx";
 import "./styles.css";
 
 function Protected({ children }) {
@@ -65,6 +69,10 @@ function App() {
             <Route path="experiments/:id/running" element={<ExperimentRunning />} />
             <Route path="experiments/:id" element={<ExperimentResult />} />
             <Route path="reports" element={<Reports />} />
+            <Route path="guard" element={<PrivacyGuard />} />
+            <Route path="pricing" element={<PricingIntelligence />} />
+            <Route path="policies" element={<PrivacyPolicies />} />
+            <Route path="validation" element={<ValidationWorkspace />} />
             <Route path="billing" element={<Billing />} />
             <Route path="settings" element={<Settings />} />
           </Route>
