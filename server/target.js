@@ -71,6 +71,7 @@ async function openTarget(browser, url, requests, onReady) {
     serviceWorkers: "block",
     acceptDownloads: false
   });
+  let captureEnabled = false;
 
   await context.route("**/*", async (route) => {
     const request = route.request();
@@ -84,7 +85,7 @@ async function openTarget(browser, url, requests, onReady) {
 
     const method = request.method();
     const allowed = isSafeRead(parsed, method);
-    if (requests) {
+    if (requests && captureEnabled) {
       requests.push({
         url: request.url(),
         destination: parsed.hostname,
@@ -108,7 +109,13 @@ async function openTarget(browser, url, requests, onReady) {
   const page = await context.newPage();
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
   if (onReady) await onReady(page);
-  return { context, page };
+  return {
+    context,
+    page,
+    startCapture() {
+      captureEnabled = true;
+    }
+  };
 }
 
 export async function inspectKineticTrace(url = TARGET_URL) {
@@ -153,6 +160,7 @@ async function captureDescriptionRun(url, selector, value, runName) {
       throw new Error("Selected field must match exactly one element.");
     }
 
+    opened.startCapture();
     await locator.fill(value, { timeout: 8000 });
     await locator.dispatchEvent("input");
     await locator.dispatchEvent("change");
