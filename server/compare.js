@@ -1,5 +1,8 @@
-const ALLOWED_DESTINATIONS = new Set(["mail.test", "sms.test"]);
-const MISSING = "__TWINTRACE_MISSING__";
+const APPROVED_DESTINATIONS = {
+  EMAIL: "mail.test",
+  PHONE: "sms.test"
+};
+const MISSING = Symbol("missing");
 
 function flatten(value, prefix = "", output = {}) {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -33,11 +36,6 @@ function observationsFor(run) {
       }
     }
 
-    observations.set(`${requestKey}|$request`, {
-      destination, path: request.path, method: request.method,
-      field: "$request", value: true
-    });
-
     if (Object.keys(bodyFields).length === 0) {
       observations.set(`${requestKey}|$body`, {
         destination, path: request.path, method: request.method,
@@ -58,6 +56,11 @@ function observationsFor(run) {
 
 function sameValue(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function observationValue(observations, key) {
+  const observation = observations.get(key);
+  return observation ? observation.value : MISSING;
 }
 
 function externalRequestCount(run) {
@@ -96,29 +99,55 @@ export function compareFourRuns(runs) {
   const findings = [];
 
   for (const key of keys) {
-    const first = maps.A1.get(key)?.value ?? MISSING;
-    const repeated = maps.A2.get(key)?.value ?? MISSING;
-    const changedEmail = maps.B.get(key)?.value ?? MISSING;
-    const changedPhone = maps.C.get(key)?.value ?? MISSING;
+    const first = observationValue(maps.A1, key);
+    const repeated = observationValue(maps.A2, key);
+    if (sameValue(first, repeated)) continue;
+
+    const source =
+      maps.A1.get(key) ?? maps.A2.get(key) ?? maps.B.get(key) ?? maps.C.get(key);
+    findings.push({
+      destination: source.destination,
+      path: source.path,
+      method: source.method,
+      field: source.field,
+      influence: "UNEXPLAINED",
+      approved: false
+    });
+  }
+
+  if (findings.length > 0) {
+    return {
+      status: "CANNOT DECIDE",
+      reason: "Repeated baseline runs differed; results need investigation.",
+      findings,
+      violations: []
+    };
+  }
+
+  for (const key of keys) {
+    const first = observationValue(maps.A1, key);
+    const changedEmail = observationValue(maps.B, key);
+    const changedPhone = observationValue(maps.C, key);
     const source = maps.A1.get(key) ?? maps.A2.get(key) ?? maps.B.get(key) ?? maps.C.get(key);
 
     let influence = null;
-    if (!sameValue(first, repeated)) {
-      influence = "UNEXPLAINED";
-    } else if (!sameValue(first, changedEmail)) {
+    if (!sameValue(first, changedEmail)) {
       influence = "EMAIL";
     } else if (!sameValue(first, changedPhone)) {
       influence = "PHONE";
     }
 
     if (influence) {
+      const approved =
+        influence !== "UNEXPLAINED" &&
+        APPROVED_DESTINATIONS[influence] === source.destination;
       findings.push({
         destination: source.destination,
         path: source.path,
         method: source.method,
         field: source.field,
         influence,
-        approved: ALLOWED_DESTINATIONS.has(source.destination)
+        approved
       });
     }
   }
