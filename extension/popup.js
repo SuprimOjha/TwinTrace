@@ -115,6 +115,26 @@ function renderLiveTab(observations) {
 }
 
 function classifyScope(scope) {
+  // Prefer the generated TwinTrace catalogue (62 Google scopes with
+  // sensitivity levels); fall back to the minimal rules.json list.
+  if (typeof TWINTRACE_SCOPES !== "undefined") {
+    const entry = TWINTRACE_SCOPES.classifyScope(scope);
+    const cls =
+      entry.sensitivity === "high" || entry.sensitivity === "critical"
+        ? "badge-block"
+        : entry.sensitivity === "medium"
+          ? "badge-warn"
+          : entry.sensitivity === "unknown"
+            ? "badge-unknown"
+            : "badge-ok";
+    const label = entry.known
+      ? entry.service
+      : "Unknown";
+    const text = entry.known
+      ? `${entry.summary}`
+      : "Unrecognized scope - TwinTrace does not guess what it permits";
+    return { scope, text, cls, label };
+  }
   if (Object.prototype.hasOwnProperty.call(RULES.standardScopes, scope)) {
     return { scope, text: RULES.standardScopes[scope], cls: "badge-ok", label: "Standard" };
   }
@@ -348,4 +368,57 @@ document.getElementById("load-signin").addEventListener("click", () => {
   render(SIGNIN_EXAMPLE_URL);
 });
 
-loadRules().then(hydrateExtensionState).then(checkActiveTab);
+// ---- Account tab: connect to your TwinTrace account (Premium) --------------
+const serverUrlInput = document.getElementById("server-url");
+const apiKeyInput = document.getElementById("api-key");
+const accountMsg = document.getElementById("account-msg");
+const ext_store = api?.storage?.local;
+
+async function loadAccountConfig() {
+  if (!ext_store) return;
+  const data = await new Promise((resolve) => ext_store.get(["serverUrl", "apiKey"], resolve));
+  serverUrlInput.value = data.serverUrl || "";
+  apiKeyInput.value = data.apiKey || "";
+}
+
+async function saveAccountConfig() {
+  if (!ext_store) return;
+  const serverUrl = serverUrlInput.value.trim().replace(/\/$/, "");
+  const apiKey = apiKeyInput.value.trim();
+  await ext_store.set({ serverUrl, apiKey });
+  if (!serverUrl || !apiKey) {
+    accountMsg.textContent = "Saved locally. Extension works offline; account sync disabled.";
+    accountMsg.style.color = "#7a7a7a";
+    return;
+  }
+  // Verify the key against the backend before claiming it is connected.
+  try {
+    const res = await fetch(`${serverUrl}/api/extension/assess`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-TwinTrace-Key": apiKey },
+      body: JSON.stringify({ url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=check&scope=openid" })
+    });
+    if (res.status === 403) {
+      accountMsg.textContent = "Key accepted but TwinTrace Premium is required for account sync.";
+      accountMsg.style.color = "#b25e09";
+    } else if (res.ok) {
+      accountMsg.textContent = "Connected to your TwinTrace account. OAuth detections will sync to your Security Reports.";
+      accountMsg.style.color = "#1e7e34";
+    } else {
+      const data = await res.json().catch(() => null);
+      accountMsg.textContent = data?.error || `Verification failed (${res.status}).`;
+      accountMsg.style.color = "#c9302c";
+    }
+  } catch {
+    accountMsg.textContent = "Saved locally, but the server could not be reached.";
+    accountMsg.style.color = "#b25e09";
+  }
+}
+
+if (document.getElementById("save-account")) {
+  document.getElementById("save-account").addEventListener("click", saveAccountConfig);
+}
+
+loadRules().then(hydrateExtensionState).then(checkActiveTab).then(() => {
+  if (ext_store) loadAccountConfig();
+});

@@ -168,3 +168,91 @@
     true
   );
 })();
+
+/* ---------------------------------------------------------------------------
+ * Google OAuth consent-page inspection (Premium feature, local analysis).
+ * When the browser is on a Google authorization endpoint, TwinTrace classifies
+ * every requested scope with the shared catalogue and shows a banner BEFORE
+ * the user approves - it informs, it never blocks or alters the consent flow.
+ * ------------------------------------------------------------------------- */
+(function inspectGoogleConsentPage() {
+  const OAUTH_PATHS = ["/o/oauth2/auth", "/o/oauth2/v2/auth", "/signin/oauth"];
+  function currentAuthUrl() {
+    try {
+      const url = new URL(window.location.href);
+      if (url.hostname !== "accounts.google.com") return null;
+      if (!OAUTH_PATHS.some((p) => url.pathname === p)) return null;
+      return url;
+    } catch {
+      return null;
+    }
+  }
+
+  function sensitivityBadge(sensitivity) {
+    if (sensitivity === "high" || sensitivity === "critical") return { label: "High risk", color: "#fdf2f2", text: "#c9302c", border: "#f2c2c0" };
+    if (sensitivity === "medium") return { label: "Review", color: "#fef8ec", text: "#b25e09", border: "#f3d8a3" };
+    if (sensitivity === "unknown") return { label: "Unknown", color: "#f3f0ed", text: "#7a7a7a", border: "#e0ddd9" };
+    return { label: "Basic", color: "#edf7f0", text: "#1e7e34", border: "#b7dfc2" };
+  }
+
+  function ensureBanner(parsedUrl) {
+    if (document.getElementById("twintrace-oauth-banner")) return;
+    if (typeof TWINTRACE_SCOPES === "undefined") return;
+
+    const scopes = TWINTRACE_SCOPES.splitScopes(parsedUrl.searchParams.get("scope") || "");
+    const entries = scopes.map((s) => TWINTRACE_SCOPES.classifyScope(s));
+    const order = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
+    const worst = entries.reduce(
+      (best, e) => ((order[e.sensitivity] ?? 2) > (order[best.sensitivity] ?? 0) ? e : best),
+      { sensitivity: "informational", known: true }
+    );
+
+    const host = parsedUrl.searchParams.get("redirect_uri") || "(no redirect specified)";
+    const clientId = parsedUrl.searchParams.get("client_id") || "(missing client_id)";
+
+    const banner = document.createElement("div");
+    banner.id = "twintrace-oauth-banner";
+    banner.style.cssText =
+      "position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#fffdf8;border-bottom:2px solid #d4c9be;font-family:system-ui,sans-serif;font-size:13px;color:#33302e;box-shadow:0 2px 12px rgba(0,0,0,0.15);";
+    const rows = entries.length
+      ? entries
+          .map((e) => {
+            const b = sensitivityBadge(e.sensitivity);
+            return `<li style="margin:4px 0">
+              <span style="background:${b.color};color:${b.text};border:1px solid ${b.border};border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px">${b.label}</span>
+              <b>${e.known ? e.service : "Unknown service"}</b> - ${e.known ? e.summary : "Unrecognized scope; not in the TwinTrace catalogue"}
+            </li>`;
+          })
+          .join("")
+      : '<li style="margin:4px 0">No Google data scopes requested - sign-in only.</li>';
+
+    banner.innerHTML = `
+      <div style="max-width:760px;margin:0 auto;padding:10px 14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <strong>TwinTrace - OAuth permission check (local analysis, nothing sent anywhere)</strong>
+          <button id="twintrace-oauth-dismiss" style="border:none;background:none;cursor:pointer;font-size:14px;color:#7a7a7a">hide</button>
+        </div>
+        <div style="margin-top:6px">
+          Requested Google permissions for <span class="mono" style="word-break:break-all">${clientId}</span>
+          - redirect target: <span style="word-break:break-all">${host}</span>
+        </div>
+        <ul style="margin:6px 0 0;padding-left:18px">${rows}</ul>
+        <div style="margin-top:6px;color:#7a7a7a">
+          Findings describe what the permission <b>could</b> allow - not what the app does.
+          Approve only if these permissions make sense for the product you are signing into.
+        </div>
+      </div>`;
+
+    document.documentElement.appendChild(banner);
+    banner.querySelector("#twintrace-oauth-dismiss")?.addEventListener("click", () => banner.remove());
+  }
+
+  function check() {
+    const parsed = currentAuthUrl();
+    if (parsed) ensureBanner(parsed);
+  }
+
+  check();
+  window.addEventListener("popstate", check);
+  document.addEventListener("DOMContentLoaded", check);
+})();

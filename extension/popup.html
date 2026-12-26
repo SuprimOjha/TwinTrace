@@ -20,6 +20,7 @@
       <button type="button" class="tab" data-tab="live">Live Tab</button>
       <button type="button" class="tab" data-tab="rules">Rules</button>
       <button type="button" class="tab" data-tab="history">History</button>
+      <button type="button" class="tab" data-tab="account">Account</button>
     </nav>
 
     <main class="main">
@@ -74,8 +75,25 @@
         </div>
         <div id="history-list" class="card">No warnings or blocks recorded yet.</div>
       </section>
+
+      <section id="tab-account" class="tab-panel hidden">
+        <p class="lead">
+          Connect the extension to your TwinTrace account (Premium) so detected OAuth requests
+          appear in your Security Reports. The extension works fully offline without this -
+          and never sends your Google password or cookies anywhere.
+        </p>
+        <label class="label" for="server-url">TwinTrace server URL</label>
+        <input id="server-url" type="url" placeholder="https://your-twintrace-api.example.com" style="width:100%" />
+        <label class="label" for="api-key" style="margin-top:8px">Extension key (from Settings → Browser extension key)</label>
+        <input id="api-key" type="password" placeholder="tt_live_..." style="width:100%" />
+        <div class="actions">
+          <button id="save-account" class="btn btn-soft" type="button">Save & verify</button>
+        </div>
+        <div id="account-msg" class="meta" style="margin-top:6px;color:#155724"></div>
+      </section>
     </main>
 
+    <script src="catalogue.js"></script>
     <script src="classifier.js"></script>
     <script src="popup.js"></script>
   </body>

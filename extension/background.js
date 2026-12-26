@@ -2,8 +2,11 @@
  * - Observes outgoing HTTP(S) request metadata per tab via webRequest (non-blocking)
  * - Never stores raw passwords, tokens, or card values (only parameter/key names)
  * - Dynamically toggles declarativeNetRequest static & custom domain rules based on mode
+ * - Detects Google OAuth authorization requests and classifies scopes locally
+ * - Syncs OAuth detections to the user's TwinTrace account when configured (Premium)
  * - Records warning & block events in chrome.storage.local
  */
+importScripts("catalogue.js");
 importScripts("classifier.js");
 
 const ext = typeof browser !== "undefined" ? browser : chrome;
@@ -71,6 +74,100 @@ async function appendHistory(event) {
   await ext.storage.local.set({ history: next });
 }
 
+// ---- Google OAuth consent detection -----------------------------------------
+const OAUTH_PATHS = ["/o/oauth2/auth", "/o/oauth2/v2/auth", "/signin/oauth"];
+const SENSITIVE_URL_PARAMS = new Set(["code", "access_token", "id_token", "refresh_token"]);
+
+function detectOAuthAuthorization(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (url.hostname !== "accounts.google.com") return null;
+    if (!OAUTH_PATHS.includes(url.pathname)) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeOAuthUrl(url) {
+  for (const name of [...url.searchParams.keys()]) {
+    if (SENSITIVE_URL_PARAMS.has(name.toLowerCase())) url.searchParams.delete(name);
+  }
+  if (url.hash && /access_token|id_token/i.test(url.hash)) url.hash = "";
+  return url.toString();
+}
+
+function scopeRiskLevel(entries) {
+  const order = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
+  return entries.reduce(
+    (worst, e) => ((order[e.sensitivity] ?? 2) > (order[worst] ?? 0) ? e.sensitivity : worst),
+    "informational"
+  );
+}
+
+async function syncToAccount(payload) {
+  try {
+    const { serverUrl, apiKey } = await ext.storage.local.get(["serverUrl", "apiKey"]);
+    if (!serverUrl || !apiKey) return { synced: false };
+    const res = await fetch(`${serverUrl}/api/extension/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-TwinTrace-Key": apiKey },
+      body: JSON.stringify(payload)
+    });
+    return { synced: res.ok, status: res.status };
+  } catch {
+    return { synced: false };
+  }
+}
+
+let lastOAuthDetectionAt = 0;
+
+async function handleOAuthNavigation(tabId, rawUrl) {
+  const parsed = detectOAuthAuthorization(rawUrl);
+  if (!parsed || typeof TWINTRACE_SCOPES === "undefined") return;
+
+  // Debounce repeated navigation events for the same page.
+  if (Date.now() - lastOAuthDetectionAt < 1500) return;
+  lastOAuthDetectionAt = Date.now();
+
+  const scopes = TWINTRACE_SCOPES.splitScopes(parsed.searchParams.get("scope") || "");
+  const entries = scopes.map((s) => TWINTRACE_SCOPES.classifyScope(s));
+  const worst = scopeRiskLevel(entries);
+  const sanitizedUrl = sanitizeOAuthUrl(new URL(parsed.toString()));
+  const sensitiveCallback = [...parsed.searchParams.keys()].some((k) => SENSITIVE_URL_PARAMS.has(k.toLowerCase()));
+
+  const badgeFor = { critical: "BLOCK", high: "WARN", medium: "WARN" };
+  if (badgeFor[worst]) updateBadge(tabId, badgeFor[worst]);
+
+  await appendHistory({
+    source: "browser_extension_oauth",
+    decision: sensitiveCallback ? "WARN" : worst === "high" || worst === "critical" ? "WARN" : "ALLOW",
+    pageUrl: "accounts.google.com (authorization request)",
+    destination: parsed.searchParams.get("redirect_uri")?.split("/")[2] || "(unspecified)",
+    service: "Google OAuth",
+    observedParams: ["scope"],
+    reason: sensitiveCallback
+      ? "Callback URL with authorization secrets was opened - values were never stored."
+      : `Authorization request detected: ${scopes.length} scope(s), highest sensitivity: ${worst}`,
+    scopes: entries.map((e) => ({ id: e.id, service: e.service, sensitivity: e.sensitivity, known: e.known }))
+  });
+
+  // Premium account sync - never sends the raw URL, only the sanitized one.
+  syncToAccount({ type: "oauth_detected", url: sanitizedUrl });
+}
+
+ext.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {
+  if (changeInfo.url) {
+    tabUrls.set(tabId, changeInfo.url);
+    tabRequests.set(tabId, []);
+    updateBadge(tabId, "ALLOW");
+    handleOAuthNavigation(tabId, changeInfo.url);
+  } else if (tab?.url && !tabUrls.has(tabId)) {
+    tabUrls.set(tabId, tab.url);
+    handleOAuthNavigation(tabId, tab.url);
+  }
+});
+
 function updateBadge(tabId, decision) {
   if (!ext.action || tabId < 0) return;
   if (decision === "BLOCK") {
@@ -116,17 +213,6 @@ ext.runtime.onInstalled.addListener(async () => {
 ext.runtime.onStartup?.addListener(async () => {
   const state = await getState();
   await applyDnrRules(state.mode, state.rules);
-});
-
-// Track main frame URL per tab
-ext.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.url) {
-    tabUrls.set(tabId, changeInfo.url);
-    tabRequests.set(tabId, []);
-    updateBadge(tabId, "ALLOW");
-  } else if (tab?.url && !tabUrls.has(tabId)) {
-    tabUrls.set(tabId, tab.url);
-  }
 });
 
 ext.tabs?.onRemoved?.addListener((tabId) => {

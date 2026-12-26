@@ -20,7 +20,7 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["classifier.js", "content.js"],
+      "js": ["catalogue.js", "classifier.js", "content.js"],
       "run_at": "document_start",
       "all_frames": false
     }
