@@ -57,3 +57,50 @@ Instead of only searching for visible personal information, TwinTrace uses **dif
 | **Privacy Reporting** | Presents clear, understandable audit results |
 | **Synthetic Data Testing** | Uses dummy data instead of real personal details |
 
+## How It Works
+
+```mermaid
+flowchart LR
+    A[Generate dummy data] --> B[Interact with website]
+    B --> C[Monitor network traffic]
+    C --> D[Compare sessions]
+    D --> E[Identify suspicious transfers]
+    E --> F[Generate audit report]
+```
+
+## Audit Results
+
+| Result | Meaning |
+|:---:|---|
+| ✅ **PASS** | No unauthorized data transfer detected during testing |
+| ❌ **FAIL** | Evidence of an unauthorized data transfer detected |
+| ⚠️ **UNCERTAIN** | Further investigation is required |
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite |
+| Backend | Node.js, Express.js |
+| Browser Automation | Playwright |
+
+## Applications
+
+- Web application security testing
+- Personal data privacy auditing
+- Third-party data sharing analysis
+- Privacy-focused software development
+- Digital safety awareness
+
+## Project Status
+
+TwinTrace is a **proof-of-concept prototype** that demonstrates personal data leakage detection in controlled testing environments.
+
+## Roadmap
+
+- [ ] Real-world website privacy auditing
+- [ ] Browser extension integration
+- [ ] Interactive data flow visualization
+- [ ] Support for more personal information types
+- [ ] Automated privacy reports
+- [ ] Integration with security testing pipelines
