@@ -50,7 +50,7 @@ export function createApp(context) {
   app.use("/api/experiments", createExperimentRoutes({ repos, auth, queue: context.queue, config }));
   app.use("/api/stats", createStatsRoutes({ repos, auth }));
   app.use("/api/lab", createLabRoutes({ auth }));
-  app.use("/api/privacy-guard", createPrivacyGuardRoutes({ database: context.database, auth }));
+  app.use("/api/privacy-guard", createPrivacyGuardRoutes({ database: context.database, auth, config }));
   app.use("/api/intelligence", createIntelligenceRoutes({ auth }));
   app.use("/api/validation", createValidationRoutes({ database: context.database, auth }));
 

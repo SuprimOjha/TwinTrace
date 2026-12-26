@@ -54,6 +54,7 @@ export function createFixtureRouter({ config }) {
   router.get("/passkey", sendPage("passkey.html"));
   router.get("/sso", sendPage("sso.html"));
   router.get("/sso/callback", sendPage("sso-callback.html"));
+  router.get("/privacy-gate", sendPage("privacy-gate.html"));
   router.get("/inbox", sendPage("inbox.html"));
   router.get("/health", (_req, res) => res.json({ ok: true, fixture: true }));
 

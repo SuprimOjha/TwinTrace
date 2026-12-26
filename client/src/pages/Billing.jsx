@@ -121,8 +121,9 @@ export default function Billing() {
       </div>
 
       <WarnBanner>
-        <b>Demo checkout:</b> No real money is charged here. Connect Stripe or Razorpay keys when
-        you are ready to accept live payments.
+        <b>Demo checkout (illustrative prices only):</b> Prices displayed below are illustrative
+        placeholders for previewing the billing UI — no real money is charged here. Connect Stripe
+        or Razorpay keys when you are ready to accept live payments.
       </WarnBanner>
 
       {successMessage && <div className="banner banner-info">{successMessage}</div>}

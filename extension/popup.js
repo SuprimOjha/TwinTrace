@@ -19,10 +19,15 @@ const OAUTH_EXAMPLE_URL =
   "https://accounts.google.com/o/oauth2/v2/auth?client_id=example-app.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fapp.example.test%2Foauth%2Fcallback&response_type=code&scope=openid%20email%20profile%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.readonly";
 
 const SIGNIN_EXAMPLE_URL =
-  "https://help.guard.io/auth/v3/signin?brand_id=360001521091&locale=en-us&return_to=https%3A%2F%2Fhelp.guard.io%2Fhc%2Fen-us%2Farticles%2F29539004043156-Google-permissions-What-are-they-and-when-are-they-asked-for&role=end_user";
+  "https://help.guard.io/auth/v3/signin?brand_id=360001521091&locale=en-us&return_to=https%3A%2F%2Fhelp.guard.io%2Fhc%2Fen-us%2Farticles%2F29539004043156&role=end_user";
 
 const urlInput = document.getElementById("url-input");
 const resultBox = document.getElementById("result");
+const modePill = document.getElementById("mode-pill");
+const liveList = document.getElementById("live-list");
+const historyList = document.getElementById("history-list");
+
+let currentHistory = [];
 
 async function loadRules() {
   try {
@@ -35,6 +40,78 @@ async function loadRules() {
 
 function escapeHtml(str) {
   return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function sendMsg(msg) {
+  return new Promise((resolve) => {
+    if (!api?.runtime?.sendMessage) {
+      resolve(null);
+      return;
+    }
+    api.runtime.sendMessage(msg, (res) => resolve(res || null));
+  });
+}
+
+function updateModeUI(mode) {
+  const label = mode === "protection" ? "Protect" : mode === "monitoring" ? "Monitor" : "Warning";
+  modePill.textContent = label;
+  modePill.className = `pill ${mode === "protection" ? "pill-protect" : mode === "monitoring" ? "pill-monitor" : ""}`;
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === mode);
+  });
+}
+
+async function hydrateExtensionState() {
+  const state = await sendMsg({ type: "GET_STATE" });
+  if (!state?.ok) return;
+  updateModeUI(state.mode);
+  const rules = state.rules || {};
+  document.getElementById("blocked-domains").value = (rules.blockedDomains || []).join(", ");
+  document.getElementById("trusted-domains").value = (rules.trustedDomains || []).join(", ");
+  document.getElementById("rule-secrets").checked = rules.blockThirdPartySecrets !== false;
+  document.getElementById("rule-pii").checked = rules.warnOnThirdPartyPii !== false;
+  document.getElementById("rule-http").checked = rules.warnOnInsecurePassword !== false;
+  currentHistory = state.history || [];
+  renderHistory(currentHistory);
+}
+
+function renderHistory(items) {
+  if (!items.length) {
+    historyList.innerHTML = `<div class="muted">No warnings or blocks recorded yet.</div>`;
+    return;
+  }
+  historyList.innerHTML = items
+    .slice(0, 25)
+    .map(
+      (ev) => `
+    <div class="scope-row">
+      <div>
+        <div style="font-weight:600">${escapeHtml(ev.destination || "unknown")} <span class="badge ${ev.decision === "BLOCK" ? "badge-block" : "badge-warn"}">${escapeHtml(ev.decision || "WARN")}</span></div>
+        <div style="color:#555;font-size:11px">${escapeHtml(ev.reason || "")}</div>
+        <div style="color:#756d69;font-size:10px">${escapeHtml(ev.source || "")} · ${new Date(ev.ts || Date.now()).toLocaleTimeString()}</div>
+      </div>
+    </div>`
+    )
+    .join("");
+}
+
+function renderLiveTab(observations) {
+  if (!observations?.length) {
+    liveList.innerHTML = `<div class="muted">No observed requests yet for this tab. Navigate or interact with the page.</div>`;
+    return;
+  }
+  liveList.innerHTML = observations
+    .slice(0, 25)
+    .map(
+      (o) => `
+    <div class="scope-row">
+      <div>
+        <div style="font-weight:600">${escapeHtml(o.destination)} <span class="badge ${o.decision === "BLOCK" ? "badge-block" : o.decision === "WARN" ? "badge-warn" : "badge-ok"}">${escapeHtml(o.decision)}</span></div>
+        <div style="color:#555;font-size:11px">${escapeHtml(o.method)} · ${escapeHtml(o.service)}${o.observedParams?.length ? " · params: " + escapeHtml(o.observedParams.join(", ")) : ""}</div>
+      </div>
+    </div>`
+    )
+    .join("");
 }
 
 function classifyScope(scope) {
@@ -145,7 +222,7 @@ function render(rawUrl, pageAudit = null) {
 
   if (pageAudit) {
     const trackerNames = pageAudit.thirdPartyScripts.map(
-      (h) => RULES.knownTrackers?.[h] ? `${RULES.knownTrackers[h]} (${h})` : h
+      (h) => (RULES.knownTrackers?.[h] ? `${RULES.knownTrackers[h]} (${h})` : h)
     );
     html += `
       <div class="meta" style="margin-top:10px;padding-top:8px;border-top:1px solid #eae5e1">
@@ -185,7 +262,12 @@ async function checkActiveTab() {
   if (!api?.tabs?.query) return;
   const tabs = await new Promise((resolve) => api.tabs.query({ active: true, currentWindow: true }, resolve));
   const tab = tabs?.[0];
-  if (!tab?.url || !/^https?:/i.test(tab.url)) return;
+  if (!tab) return;
+
+  const live = await sendMsg({ type: "GET_TAB_REPORT", tabId: tab.id });
+  if (live?.ok) renderLiveTab(live.observations);
+
+  if (!tab.url || !/^https?:/i.test(tab.url)) return;
   urlInput.value = tab.url;
 
   let pageAudit = null;
@@ -203,17 +285,67 @@ async function checkActiveTab() {
   render(tab.url, pageAudit);
 }
 
+// Tab switching
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${target}`));
+    if (target === "live" || target === "history") {
+      hydrateExtensionState();
+      checkActiveTab();
+    }
+  });
+});
+
+// Protection mode toggle
+document.querySelectorAll(".mode-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const mode = btn.dataset.mode;
+    const res = await sendMsg({ type: "SET_MODE", mode });
+    if (res?.ok) updateModeUI(res.mode);
+  });
+});
+
+// Rules save
+document.getElementById("save-rules").addEventListener("click", async () => {
+  const rules = {
+    blockedDomains: document.getElementById("blocked-domains").value.split(",").map((s) => s.trim()).filter(Boolean),
+    trustedDomains: document.getElementById("trusted-domains").value.split(",").map((s) => s.trim()).filter(Boolean),
+    blockThirdPartySecrets: document.getElementById("rule-secrets").checked,
+    warnOnThirdPartyPii: document.getElementById("rule-pii").checked,
+    warnOnInsecurePassword: document.getElementById("rule-http").checked
+  };
+  const res = await sendMsg({ type: "SET_RULES", rules });
+  document.getElementById("rules-msg").textContent = res?.ok ? "Rules saved & DNR rules updated." : "Could not save rules.";
+});
+
+// History controls
+document.getElementById("clear-history").addEventListener("click", async () => {
+  await sendMsg({ type: "CLEAR_HISTORY" });
+  currentHistory = [];
+  renderHistory([]);
+});
+
+document.getElementById("export-history").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ source: "twintrace-extension-v2", exportedAt: Date.now(), history: currentHistory }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "twintrace-extension-history.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
 urlInput.addEventListener("input", () => render(urlInput.value));
 document.getElementById("check-tab").addEventListener("click", checkActiveTab);
-
 document.getElementById("load-example").addEventListener("click", () => {
   urlInput.value = OAUTH_EXAMPLE_URL;
   render(OAUTH_EXAMPLE_URL);
 });
-
 document.getElementById("load-signin").addEventListener("click", () => {
   urlInput.value = SIGNIN_EXAMPLE_URL;
   render(SIGNIN_EXAMPLE_URL);
 });
 
-loadRules().then(checkActiveTab);
+loadRules().then(hydrateExtensionState).then(checkActiveTab);

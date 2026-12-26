@@ -1,13 +1,43 @@
 {
   "manifest_version": 3,
-  "name": "TwinTrace Sign-In & Permission Inspector",
-  "version": "1.1.0",
-  "description": "Inspect sign-in pages, return redirects, form destinations, and Google OAuth permissions locally in any browser.",
-  "permissions": ["activeTab", "scripting"],
+  "name": "TwinTrace Privacy Gate & Inspector",
+  "version": "2.0.0",
+  "description": "Observe outgoing third-party requests, protect sensitive form submissions, inspect OAuth/sign-in URLs, and apply configurable blocking rules locally.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "declarativeNetRequest",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["classifier.js", "content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "twintrace_blocklist",
+        "enabled": false,
+        "path": "dnr_rules.json"
+      }
+    ]
+  },
   "browser_specific_settings": {
     "gecko": {
       "id": "inspector@twintrace.local",
-      "strict_min_version": "109.0"
+      "strict_min_version": "113.0"
     }
   },
   "action": {

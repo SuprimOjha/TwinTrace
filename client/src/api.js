@@ -331,7 +331,25 @@ function handleStaticDemo(path, { method = "GET", body } = {}) {
   }
 
   if (path === "/privacy-guard/settings" && method === "GET") {
-    return { settings: store.pgSettings || { mode: "warning", blockHighRisk: true, warnMediumRisk: true } };
+    return {
+      settings: store.pgSettings || {
+        mode: "warning",
+        blockHighRisk: true,
+        warnMediumRisk: true,
+        rules: {
+          blockThirdPartySecrets: true,
+          blockHighRiskPiiToThirdParty: false,
+          warnOnThirdPartyPii: true,
+          warnOnUnknownThirdParty: true,
+          warnOnInsecurePassword: true,
+          blockOnInsecurePassword: false,
+          warnOnUnverifiedSite: true,
+          blockedDomains: [],
+          trustedDomains: []
+        }
+      },
+      supportedFixtures: []
+    };
   }
 
   if (path === "/privacy-guard/settings" && method === "PUT") {
@@ -340,15 +358,38 @@ function handleStaticDemo(path, { method = "GET", body } = {}) {
     return { settings: store.pgSettings };
   }
 
+  if (path === "/privacy-guard/rules" && method === "PUT") {
+    store.pgSettings = { ...(store.pgSettings || { mode: "warning" }), rules: body?.rules || body, updatedAt: Date.now() };
+    saveDemoStore(store);
+    return { rules: store.pgSettings.rules };
+  }
+
   if (path === "/privacy-guard/scans") {
     return { scans: store.pgScans || [] };
   }
 
-  if (path === "/privacy-guard/analyze" && method === "POST") {
+  if (path === "/privacy-guard/history") {
+    const all = store.pgScans || [];
+    const warnings = all.filter((s) => (s.decisionCode || (s.decision === "Block" ? "BLOCK" : s.decision === "Allow" ? "ALLOW" : "WARN")) === "WARN");
+    const blocks = all.filter((s) => (s.decisionCode || (s.decision === "Block" ? "BLOCK" : s.decision === "Allow" ? "ALLOW" : "WARN")) === "BLOCK");
+    const allows = all.filter((s) => (s.decisionCode || (s.decision === "Block" ? "BLOCK" : s.decision === "Allow" ? "ALLOW" : "WARN")) === "ALLOW");
+    return {
+      all,
+      warnings,
+      blocks,
+      allows,
+      counts: { total: all.length, allow: allows.length, warn: warnings.length, block: blocks.length }
+    };
+  }
+
+  if ((path === "/privacy-guard/analyze" || path === "/privacy-guard/scan") && method === "POST") {
     const reqs = Array.isArray(body?.requests) ? body.requests : [];
     const targetUrl = String(body?.targetUrl || "");
+    const mode = body?.mode || store.pgSettings?.mode || "warning";
+    const isControlledScan = path === "/privacy-guard/scan";
     let host = "";
     try { host = new URL(targetUrl).hostname; } catch { host = targetUrl; }
+    const unverified = isControlledScan || reqs.length === 0;
     const hasThirdPartySecret = reqs.some((r) => {
       try {
         const u = new URL(r.url);
@@ -357,80 +398,126 @@ function handleStaticDemo(path, { method = "GET", body } = {}) {
         return third && /password|token|card/i.test(bStr);
       } catch { return false; }
     });
-    const mode = body?.mode || store.pgSettings?.mode || "warning";
-    const overallRisk = hasThirdPartySecret ? "Critical" : "Low";
-    const decision = mode === "monitoring" ? "Allow" : hasThirdPartySecret ? (mode === "protection" ? "Block" : "Warn and Require Review") : "Allow";
+    const overallRisk = hasThirdPartySecret ? "Critical" : unverified ? "Medium" : "Low";
+    const decisionCode = mode === "monitoring" ? "ALLOW" : hasThirdPartySecret ? (mode === "protection" ? "BLOCK" : "WARN") : unverified ? "WARN" : "ALLOW";
+    const decision = decisionCode === "BLOCK" ? "Block" : decisionCode === "WARN" ? "Warn and Require Review" : "Allow";
     const assessment = {
       targetUrl,
       mode,
+      analysisSource: isControlledScan ? "controlled_playwright" : "submitted_evidence",
+      scanCompleted: !isControlledScan,
+      unverified,
       overallRisk,
+      decisionCode,
       decision,
-      decisionSummary: decision === "Block"
-        ? "Protection Mode blocked this action due to sensitive data sent to a third party."
-        : decision === "Warn and Require Review"
-          ? "Suspicious third-party data sharing detected. Review before continuing."
-          : "No sensitive data misuse detected in available observations.",
-      detections: hasThirdPartySecret
-        ? [{ field: "card_number", category: "Category C", categoryName: "Financial information", observationType: "direct", confidence: "high", location: "request_body", destination: "ads.test", redactedSample: "[REDACTED]" }]
-        : [{ field: "email", category: "Category A", categoryName: "Personal identification", observationType: "direct", confidence: "high", location: "request_body", destination: host, redactedSample: "al***st" }],
-      destinations: reqs.map((r) => {
-        let dHost = host;
-        try { dHost = new URL(r.url).hostname; } catch {}
-        return { domain: dHost, service: dHost === host ? "First-party server" : dHost, thirdParty: dHost !== host, requestCount: 1, riskExplanation: dHost === host ? "First-party server" : "Third-party destination" };
-      })
+      decisionSummary: isControlledScan
+        ? "Static demo mode cannot launch headless Chromium. Start the TwinTrace server to run controlled Playwright scans."
+        : decisionCode === "BLOCK"
+          ? "Protection Mode blocked this action due to sensitive data sent to a third party."
+          : decisionCode === "WARN"
+            ? "Suspicious or unverified data handling detected. Review before continuing."
+            : "No configured blocking condition detected within the submitted scope.",
+      detections: [],
+      evidence: [],
+      destinations: [],
+      risks: [],
+      matchedRules: [],
+      scanLimitations: ["Static browser demo mode active — connect the TwinTrace Express server for full analysis."]
     };
-    store.pgScans = [{ id: `pg-${Date.now().toString(36)}`, target: targetUrl, ...assessment, createdAt: Date.now() }, ...(store.pgScans || [])].slice(0, 20);
+    const id = `pg-${Date.now().toString(36)}`;
+    store.pgScans = [{ id, target: targetUrl, ...assessment, createdAt: Date.now() }, ...(store.pgScans || [])].slice(0, 30);
     saveDemoStore(store);
-    return { assessment };
+    return { id, assessment };
   }
 
   if (path === "/intelligence/pricing/analyze" && method === "POST") {
-    const seats = Number(body?.teamSeats) || 1;
-    const plans = (body?.plans || []).map((p) => {
-      const m = Number(p.monthlyPrice ?? 0);
-      const a = Number(p.annualPrice ?? m * 12);
-      const inc = Number(p.includedSeats ?? 1);
-      const extra = Number(p.extraSeatPrice ?? 0);
-      const teamMonthly = m + Math.max(0, seats - inc) * extra;
-      return {
-        ...p,
-        baseMonthlyPrice: m,
-        annualTotal12Mo: a,
-        annualDiscountPct: m > 0 ? Math.max(0, Math.round(((m - a / 12) / m) * 100)) : 0,
-        teamMonthlyTotal: teamMonthly,
-        teamAnnualTotal: teamMonthly * 12
-      };
-    });
-    return { analysis: { targetName: body?.targetName || "Website", plans, hiddenCostWarnings: [], transparencyScore: 83 } };
+    return {
+      analysis: {
+        targetName: body?.targetName || "Unspecified",
+        sourceUrl: body?.sourceUrl || "Not verified",
+        sourceVerified: false,
+        lastCheckedAt: Date.now(),
+        plans: (body?.plans || []).map((p) => ({
+          ...p,
+          verificationStatus: "not_verified",
+          verificationLabel: "Not verified (static demo mode — connect backend server)",
+          currency: p.currency || "Not verified",
+          baseMonthlyPrice: null,
+          annualBilledPrice: null,
+          monthlyTotal: null,
+          annualTotal12Mo: null,
+          teamMonthlyTotal: null,
+          teamAnnualTotal: null,
+          mandatoryCharges: [],
+          optionalAddOns: p.optionalAddOns || [],
+          usageBasedCharges: p.usageBasedCharges || [],
+          calculationBreakdown: [],
+          priceIssues: [{ type: "offline", message: "Connect the TwinTrace server for verified pricing calculation." }]
+        })),
+        hiddenCostWarnings: [],
+        transparencyScore: 0,
+        limitations: ["Backend server required for full pricing analysis."]
+      }
+    };
+  }
+
+  if (path === "/intelligence/pricing/extract" && method === "POST") {
+    return {
+      extraction: {
+        sourceUrl: body?.sourceUrl || null,
+        status: "not_verified",
+        reason: "Connect the TwinTrace backend server to extract pricing from supplied text.",
+        candidates: [],
+        conflicts: []
+      }
+    };
   }
 
   if (path === "/intelligence/policy/analyze" && method === "POST") {
-    const pp = String(body?.privacyPolicyText || "").toLowerCase();
-    const obs = Array.isArray(body?.observedDestinations) ? body.observedDestinations : [];
-    const comparisons = obs.map((o) => {
-      const ok = pp.includes(o.domain) || (o.domain.includes("analytics") && pp.includes("analytics"));
-      return {
-        destination: o.domain,
-        whatWebsiteSays: ok ? "Disclosed in privacy policy." : "No clear reference found in policy.",
-        whatTwinTraceObserves: `Observed ${o.requestCount || 1} request(s).`,
-        result: pp ? (ok ? "Consistent with disclosed behavior" : "Potentially inconsistent") : "Disclosure not found"
-      };
-    });
-    const googleServices = obs
-      .filter((o) => o.domain.includes("google"))
-      .map((o) => ({ serviceName: o.service || o.domain, observedDomain: o.domain, requestBehavior: "1 request(s)", disclosureStatus: pp.includes("google") ? "Clear" : "Not found" }));
-    return { analysis: { comparisons, googleServices } };
+    return {
+      analysis: {
+        website: body?.website || "Not specified",
+        comparisons: [],
+        googleServices: [],
+        privacyPolicy: { provided: Boolean(body?.privacyPolicyText), topics: [] },
+        termsAndConditions: { provided: Boolean(body?.termsText), topics: [] },
+        limitations: ["Connect the TwinTrace backend server for full Google service & policy transparency analysis."]
+      }
+    };
   }
 
   if (path === "/validation" && method === "GET") {
-    return { entries: store.validationEntries || [] };
+    const entries = store.validationEntries || [];
+    return { entries, summary: null };
   }
 
   if (path === "/validation" && method === "POST") {
-    const entry = { id: `val-${Date.now().toString(36)}`, kind: body?.kind, title: body?.title, payload: body?.payload || {}, createdAt: Date.now() };
+    const evidenceClass = body?.evidenceClass || body?.payload?.evidenceClass || "hypothesis";
+    const entry = {
+      id: `val-${Date.now().toString(36)}`,
+      kind: body?.kind,
+      title: body?.title,
+      evidenceClass,
+      payload: { ...(body?.payload || {}), evidenceClass },
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
     store.validationEntries = [entry, ...(store.validationEntries || [])];
     saveDemoStore(store);
     return { entry };
+  }
+
+  if (path.startsWith("/validation/") && method === "PATCH") {
+    const id = path.split("/")[2];
+    const entries = store.validationEntries || [];
+    const idx = entries.findIndex((e) => e.id === id);
+    if (idx >= 0) {
+      entries[idx] = { ...entries[idx], ...body, payload: { ...(entries[idx].payload || {}), ...(body?.payload || {}) }, updatedAt: Date.now() };
+      store.validationEntries = entries;
+      saveDemoStore(store);
+      return { entry: entries[idx] };
+    }
+    return {};
   }
 
   if (path.startsWith("/validation/") && method === "DELETE") {
@@ -509,14 +596,23 @@ export const api = {
 
   privacyGuardSettings: () => request("/privacy-guard/settings"),
   savePrivacyGuardSettings: (payload) => request("/privacy-guard/settings", { method: "PUT", body: payload }),
-  privacyGuardScans: () => request("/privacy-guard/scans"),
+  savePrivacyGuardRules: (rules) => request("/privacy-guard/rules", { method: "PUT", body: { rules } }),
+  privacyGuardScans: (decision) =>
+    request(`/privacy-guard/scans${decision ? `?decision=${encodeURIComponent(decision)}` : ""}`),
+  privacyGuardHistory: () => request("/privacy-guard/history"),
+  scanPrivacyGuard: (payload) => request("/privacy-guard/scan", { method: "POST", body: payload }),
   analyzePrivacyGuard: (payload) => request("/privacy-guard/analyze", { method: "POST", body: payload }),
+  acknowledgePrivacyGuardScan: (id, action) =>
+    request(`/privacy-guard/scans/${id}/acknowledge`, { method: "POST", body: { action } }),
 
   analyzePricing: (payload) => request("/intelligence/pricing/analyze", { method: "POST", body: payload }),
+  extractPricing: (payload) => request("/intelligence/pricing/extract", { method: "POST", body: payload }),
   analyzePolicy: (payload) => request("/intelligence/policy/analyze", { method: "POST", body: payload }),
 
   validationEntries: () => request("/validation"),
+  validationSummary: () => request("/validation/summary"),
   createValidationEntry: (payload) => request("/validation", { method: "POST", body: payload }),
+  updateValidationEntry: (id, payload) => request(`/validation/${id}`, { method: "PATCH", body: payload }),
   deleteValidationEntry: (id) => request(`/validation/${id}`, { method: "DELETE" })
 };
 

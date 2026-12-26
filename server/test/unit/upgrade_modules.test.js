@@ -110,10 +110,10 @@ test("Policy Analyzer separates Privacy Policy & Terms and compares against obse
   assert.equal(result.privacyPolicy.provided, true);
   assert.equal(result.termsAndConditions.provided, true);
   assert.equal(result.googleServices.length, 1);
-  assert.equal(result.googleServices[0].disclosureStatus, "Clear");
+  assert.equal(result.googleServices[0].disclosureStatus, "Consistent");
 
   const gaComp = result.comparisons.find((c) => c.destination === "www.google-analytics.com");
   const fbComp = result.comparisons.find((c) => c.destination === "connect.facebook.net");
-  assert.equal(gaComp.result, "Consistent with disclosed behavior");
-  assert.equal(fbComp.result, "Potentially inconsistent");
+  assert.equal(gaComp.result, "Consistent");
+  assert.equal(fbComp.result, "Not disclosed");
 });
