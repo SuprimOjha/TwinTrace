@@ -89,7 +89,14 @@ export default function AuthLab() {
         {inspection.result && (
           <div style={{ marginTop: 14 }}>
             <div className="kv-grid" style={{ marginBottom: 14 }}>
-              <div className="k">Redirect address</div>
+              <div className="k">Page host</div>
+              <div className="v mono">
+                {inspection.result.host}{inspection.result.pathname}{" "}
+                <span className={`badge ${inspection.result.isHttps ? "badge-pass" : "badge-inconclusive"}`} style={{ marginLeft: 6 }}>
+                  {inspection.result.isHttps ? "HTTPS Secure" : "Not HTTPS"}
+                </span>
+              </div>
+              <div className="k">After sign-in ({inspection.result.redirectKey})</div>
               <div className="v mono">{inspection.result.redirectUri}</div>
               <div className="k">Client ID</div>
               <div className="v mono">{inspection.result.clientId}</div>

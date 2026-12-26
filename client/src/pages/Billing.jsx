@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { WarnBanner } from "../components/ui.jsx";
+import { BOOKMARKLET_URL } from "../lib/bookmarklet.js";
 
 const PLAN_STORAGE_KEY = "twintrace_plan_v1";
 
@@ -60,6 +61,24 @@ export default function Billing() {
   const [checkoutPlan, setCheckoutPlan] = useState(null);
   const [cardLast4, setCardLast4] = useState("4242");
   const [successMessage, setSuccessMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+  const bookmarkletRef = useRef(null);
+
+  useEffect(() => {
+    if (bookmarkletRef.current) {
+      bookmarkletRef.current.setAttribute("href", BOOKMARKLET_URL);
+    }
+  }, []);
+
+  async function copyBookmarklet() {
+    try {
+      await navigator.clipboard.writeText(BOOKMARKLET_URL);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   function confirmUpgrade(event) {
     event.preventDefault();
@@ -157,7 +176,37 @@ export default function Billing() {
         })}
       </div>
 
-      <div className="card" style={{ marginTop: 22 }} data-tour="billing-extension">
+      <div className="card" style={{ marginTop: 22 }} data-tour="billing-bookmarklet">
+        <div className="inline-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Use Without Downloading (1-Click Bookmarklet)</h2>
+            <p className="small muted" style={{ marginTop: 6, maxWidth: 640 }}>
+              No ZIP file needed. Drag the blue button below to your browser&apos;s{" "}
+              <strong>Bookmarks Bar</strong>, then click it on any sign-in page (like Guardio) or
+              Google login page to inspect it instantly. Works in Chrome, Edge, Brave, Firefox, and Safari.
+            </p>
+          </div>
+          <div className="inline-actions">
+            <a
+              ref={bookmarkletRef}
+              href="#bookmarklet"
+              className="btn btn-primary"
+              title="Drag me to your Bookmarks Bar"
+              onClick={(e) => {
+                e.preventDefault();
+                copyBookmarklet();
+              }}
+            >
+              TwinTrace Inspect
+            </a>
+            <button type="button" className="btn btn-ghost" onClick={copyBookmarklet}>
+              {copied ? "Copied!" : "Copy Bookmarklet"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 18 }} data-tour="billing-extension">
         <div className="inline-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <h2 style={{ margin: 0 }}>Browser Extension (All Browsers)</h2>

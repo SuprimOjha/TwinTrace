@@ -69,12 +69,18 @@ export function parseGoogleAuthUrl(rawUrl) {
 
   const uniqueScopes = [...new Set(rawScopes)];
   const scopes = uniqueScopes.map(classifyScope);
+  const returnKeys = ["redirect_uri", "return_to", "next", "continue", "callback"];
+  const foundReturnKey = returnKeys.find((k) => parsed.searchParams.get(k));
+  const returnUrl = foundReturnKey ? parsed.searchParams.get(foundReturnKey) : "Not specified";
 
   return {
     error: null,
     result: {
       host: parsed.hostname,
-      redirectUri: parsed.searchParams.get("redirect_uri") || "Not specified",
+      pathname: parsed.pathname,
+      isHttps: parsed.protocol === "https:",
+      redirectUri: returnUrl,
+      redirectKey: foundReturnKey || "redirect_uri",
       clientId: parsed.searchParams.get("client_id") || "Not specified",
       responseType: parsed.searchParams.get("response_type") || "Not specified",
       scopes,
