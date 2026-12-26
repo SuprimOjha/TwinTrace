@@ -157,6 +157,43 @@ export default function Billing() {
         })}
       </div>
 
+      <div className="card" style={{ marginTop: 22 }} data-tour="billing-extension">
+        <div className="inline-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Browser Extension (All Browsers)</h2>
+            <p className="small muted" style={{ marginTop: 6, maxWidth: 640 }}>
+              Works in Google Chrome, Microsoft Edge, Brave, Opera, and Mozilla Firefox. Checks
+              both normal sign-in pages (like Guardio) and Google login links right in your browser.
+            </p>
+          </div>
+          {currentPlan === "pro" || currentPlan === "team" ? (
+            <a
+              href="/twintrace-extension.zip"
+              download="twintrace-extension.zip"
+              className="btn btn-primary"
+            >
+              Download Extension (.zip)
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => {
+                setSuccessMessage("");
+                setCheckoutPlan(PLANS[1]);
+              }}
+            >
+              Unlock with Pro Auditor
+            </button>
+          )}
+        </div>
+        <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>
+          <strong>How to install:</strong> Unzip the downloaded file, open{" "}
+          <code>chrome://extensions</code> (or <code>edge://extensions</code> /{" "}
+          <code>about:debugging</code> in Firefox), enable Developer mode, and load the folder.
+        </p>
+      </div>
+
       {checkoutPlan && (
         <div className="onboarding-backdrop" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
           <div className="onboarding-dialog card">

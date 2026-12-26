@@ -17,15 +17,16 @@
 
     <main class="main">
       <p class="lead">
-        Checks the current tab or a pasted Google login link locally. Nothing is sent or saved.
+        Checks any sign-in page, return link, or Google login link right in your browser. Nothing is sent or saved.
       </p>
 
-      <label class="label" for="url-input">Authorization URL</label>
-      <textarea id="url-input" rows="3" placeholder="https://accounts.google.com/o/oauth2/v2/auth?..."></textarea>
+      <label class="label" for="url-input">Page or Login URL</label>
+      <textarea id="url-input" rows="3" placeholder="https://help.guard.io/auth/v3/signin?... or https://accounts.google.com/..."></textarea>
 
       <div class="actions">
         <button id="check-tab" class="btn btn-soft" type="button">Check current tab</button>
-        <button id="load-example" class="btn btn-ghost" type="button">Load example</button>
+        <button id="load-signin" class="btn btn-ghost" type="button">Sign-in example</button>
+        <button id="load-example" class="btn btn-ghost" type="button">OAuth example</button>
       </div>
 
       <div id="result" class="card hidden"></div>

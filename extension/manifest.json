@@ -1,9 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "TwinTrace Permission Inspector",
-  "version": "1.0.0",
-  "description": "Inspect Google OAuth permission links and redirect addresses locally without sending data anywhere.",
-  "permissions": ["activeTab"],
+  "name": "TwinTrace Sign-In & Permission Inspector",
+  "version": "1.1.0",
+  "description": "Inspect sign-in pages, return redirects, form destinations, and Google OAuth permissions locally in any browser.",
+  "permissions": ["activeTab", "scripting"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "inspector@twintrace.local",
+      "strict_min_version": "109.0"
+    }
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": "icon.png"
