@@ -2,6 +2,7 @@ import express from "express";
 import { captureDemoRun } from "./capture.js";
 import { captureFourRuns } from "./runs.js";
 import { compareFourRuns } from "./compare.js";
+import { inspectKineticTrace, compareKineticTraceField } from "./target.js";
 
 const app = express();
 const HOST = "127.0.0.1";
@@ -81,6 +82,38 @@ app.post("/api/compare", async (request, response) => {
     response.status(500).json({
       status: "CANNOT DECIDE",
       reason: error instanceof Error ? error.message : "Comparison failed."
+    });
+  }
+});
+
+
+app.post("/api/target/inspect", async (request, response) => {
+  const { url } = request.body ?? {};
+  try {
+    const result = await inspectKineticTrace(url);
+    response.json(result);
+  } catch (error) {
+    response.status(400).json({
+      status: "error",
+      error: error instanceof Error ? error.message : "Target inspection failed."
+    });
+  }
+});
+
+app.post("/api/target/compare", async (request, response) => {
+  const { url, selector, fieldLabel, authorized } = request.body ?? {};
+  try {
+    const result = await compareKineticTraceField({
+      url,
+      selector,
+      fieldLabel,
+      authorized
+    });
+    response.json(result);
+  } catch (error) {
+    response.status(400).json({
+      status: "error",
+      error: error instanceof Error ? error.message : "Target comparison failed."
     });
   }
 });
