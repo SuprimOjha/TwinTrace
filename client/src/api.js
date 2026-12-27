@@ -457,7 +457,14 @@ export const api = {
   register: (payload) => request("/auth/register", { method: "POST", body: payload }),
   login: (payload) => request("/auth/login", { method: "POST", body: payload }),
   googleLogin: (credential) => request("/auth/google", { method: "POST", body: { credential } }),
-  logout: () => request("/auth/logout", { method: "POST" }),
+  logout: async () => {
+    try {
+      return await request("/auth/logout", { method: "POST" });
+    } finally {
+      // Clear a browser-only session even when the API has recovered.
+      await localRequest("/auth/logout", { method: "POST" });
+    }
+  },
   me: () => request("/auth/me"),
   changePassword: (payload) => request("/auth/change-password", { method: "POST", body: payload }),
   logoutAll: () => request("/auth/logout-all", { method: "POST" }),
