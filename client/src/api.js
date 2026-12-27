@@ -432,7 +432,7 @@ async function request(path, { method = "GET", body } = {}) {
   if (
     (!contentType.includes("application/json") && response.status === 404) ||
     [502, 503, 504].includes(response.status) ||
-    (response.status === 401 && (path === "/auth/me" || hasLocalSession()))
+    (response.status === 401 && (path === "/auth/me" || path === "/auth/login" || hasLocalSession()))
   ) {
     return localRequest(path, { method, body });
   }
