@@ -182,6 +182,8 @@
   const OAUTH_PATHS = ["/o/oauth2/auth", "/o/oauth2/v2/auth", "/signin/oauth"];
   let activeOverlay = null;
   let gateActive = false;
+  let gatePending = false;
+  let lastInspectionHref = "";
 
   function currentAuthUrl() {
     try {
@@ -235,7 +237,7 @@
   }
 
   function holdConsentInteraction(event) {
-    if (!gateActive || activeOverlay?.contains(event.target)) return;
+    if ((!gateActive && !gatePending) || activeOverlay?.contains(event.target)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -346,7 +348,18 @@
 
   function inspect() {
     const parsed = currentAuthUrl();
-    if (!parsed || typeof TWINTRACE_SCOPES === "undefined") return;
+    if (!parsed) {
+      gatePending = false;
+      lastInspectionHref = "";
+      removeGate();
+      document.getElementById("twintrace-oauth-banner")?.remove();
+      return;
+    }
+    if (typeof TWINTRACE_SCOPES === "undefined" || parsed.href === lastInspectionHref) return;
+
+    lastInspectionHref = parsed.href;
+    gatePending = true;
+    const pendingFallback = setTimeout(() => { gatePending = false; }, 1500);
 
     const scopeValue = parsed.searchParams.getAll("scope").join(" ");
     const scopes = TWINTRACE_SCOPES.splitScopes(scopeValue);
@@ -361,6 +374,8 @@
     const clientId = parsed.searchParams.get("client_id") || "(not provided)";
 
     ext.runtime.sendMessage({ type: "GET_STATE" }, (state) => {
+      clearTimeout(pendingFallback);
+      gatePending = false;
       void ext.runtime.lastError;
       const mode = ["monitoring", "warning", "protection"].includes(state?.mode) ? state.mode : "warning";
       const rules = state?.rules || {};
