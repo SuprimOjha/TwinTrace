@@ -114,6 +114,69 @@ export function createAuthRoutes({ config, repos, rateLimiter, auth }) {
     })
   );
 
+  router.post(
+    "/google",
+    auth.withValidation(async (req, res) => {
+      if (!config.googleOAuth?.clientId) {
+        res.status(503).json({ error: "Google sign-in is not configured yet." });
+        return;
+      }
+
+      const credential = req.body?.credential;
+      if (typeof credential !== "string" || credential.length < 100 || credential.length > 10000) {
+        res.status(400).json({ error: "A valid Google sign-in credential is required." });
+        return;
+      }
+
+      // Verify the ID token with Google. TwinTrace never receives a Gmail password.
+      const verificationUrl = new URL("https://oauth2.googleapis.com/tokeninfo");
+      verificationUrl.searchParams.set("id_token", credential);
+      const verification = await fetch(verificationUrl, { signal: AbortSignal.timeout(8000) });
+      if (!verification.ok) {
+        res.status(401).json({ error: "Google sign-in could not be verified." });
+        return;
+      }
+
+      const identity = await verification.json();
+      const issuerOk = identity.iss === "accounts.google.com" || identity.iss === "https://accounts.google.com";
+      const email = typeof identity.email === "string" ? identity.email.trim().toLowerCase() : "";
+      const verifiedEmail = identity.email_verified === true || identity.email_verified === "true";
+      const expiresAt = Number(identity.exp) * 1000;
+      if (
+        identity.aud !== config.googleOAuth.clientId ||
+        !issuerOk ||
+        !email ||
+        !verifiedEmail ||
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= Date.now()
+      ) {
+        res.status(401).json({ error: "Google identity token is invalid or expired." });
+        return;
+      }
+
+      let user = repos.users.byEmail(email);
+      if (!user) {
+        const { randomBytes } = await import("node:crypto");
+        user = repos.users.create({
+          email,
+          passwordHash: hashPassword(randomBytes(48).toString("hex")),
+          displayName: typeof identity.name === "string" ? identity.name.slice(0, 80) : null
+        });
+      }
+
+      const token = newSessionToken();
+      repos.sessions.create({
+        userId: user.id,
+        tokenHash: hashSessionToken(token),
+        userAgent: req.headers["user-agent"],
+        ip: clientIp(req),
+        ttlMs
+      });
+      setSession(req, res, token);
+      res.json({ user: repos.users.publicFields(user) });
+    })
+  );
+
   router.post("/logout", (req, res) => {
     const cookies = parseCookies(req.headers.cookie);
     const token = cookies[config.cookieName];
