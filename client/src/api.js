@@ -350,12 +350,12 @@ async function request(path, { method = "GET", body } = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch {
-    return localRequest(path, { method, body });
+    throw new ApiError("The TwinTrace authentication server is unavailable. Please try again later.", 0);
   }
 
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json") && response.status === 404) {
-    return localRequest(path, { method, body });
+    throw new ApiError("The TwinTrace API is not connected. Check the VITE_API_URL deployment setting.", 404);
   }
 
   let data = null;
@@ -377,6 +377,7 @@ export const api = {
   // Auth
   register: (payload) => request("/auth/register", { method: "POST", body: payload }),
   login: (payload) => request("/auth/login", { method: "POST", body: payload }),
+  googleLogin: (credential) => request("/auth/google", { method: "POST", body: { credential } }),
   logout: () => request("/auth/logout", { method: "POST" }),
   me: () => request("/auth/me"),
   changePassword: (payload) => request("/auth/change-password", { method: "POST", body: payload }),

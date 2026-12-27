@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
 import { ErrorBanner } from "../components/ui.jsx";
+import GoogleSignInButton from "../components/GoogleSignInButton.jsx";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
@@ -33,8 +34,24 @@ export default function Login() {
           <img src="/twintrace-logo.png" alt="TwinTrace" style={{ width: "auto", height: 46, borderRadius: 0 }} />
         </div>
         <h1>Sign in</h1>
-        <p className="muted small">Access your privacy-flow experiments.</p>
+        <p className="muted small">Sign in with Google or your separate TwinTrace account.</p>
         <ErrorBanner message={error} />
+        <GoogleSignInButton
+          onCredential={async (credential) => {
+            setBusy(true);
+            setError(null);
+            try {
+              await googleLogin(credential);
+              navigate(location.state?.from ?? "/app", { replace: true });
+            } catch (err) {
+              setError(err.message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onError={setError}
+        />
+        <div className="auth-divider"><span>or continue with email</span></div>
         <form onSubmit={handleSubmit}>
           <div className="field">
             <label htmlFor="email">Email address</label>

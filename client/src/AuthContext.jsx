@@ -44,6 +44,13 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
+  const googleLogin = useCallback(async (credential) => {
+    const data = await api.googleLogin(credential);
+    if (!data?.user) throw new Error("Unexpected Google sign-in response from server.");
+    setUser(data.user);
+    return data.user;
+  }, []);
+
   const register = useCallback(async (payload) => {
     const data = await api.register(payload);
     if (!data?.user) throw new Error("Unexpected registration response from server.");
@@ -61,7 +68,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, premium, login, register, logout, refresh, refreshPremium }}>
+    <AuthContext.Provider value={{ user, loading, premium, login, googleLogin, register, logout, refresh, refreshPremium }}>
       {children}
     </AuthContext.Provider>
   );
