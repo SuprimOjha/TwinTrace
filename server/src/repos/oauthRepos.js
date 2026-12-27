@@ -1,6 +1,7 @@
 import { now, newId } from "../lib/util.js";
 import { sha256Hex } from "../lib/util.js";
 import { createHash, randomBytes } from "node:crypto";
+import { classifyScope } from "../oauth/scopes.js";
 
 function parseJsonSafe(text, fallback) {
   try {
@@ -14,6 +15,11 @@ function parseJsonSafe(text, fallback) {
 function scanRowToApi(row) {
   return {
     id: row.id,
+    eventId: row.event_id,
+    eventKey: row.event_key,
+    clientId: row.client_id,
+    redirectHost: row.redirect_host,
+    responseType: row.response_type,
     host: row.url_host,
     path: row.url_path,
     provider: row.provider,
@@ -25,6 +31,14 @@ function scanRowToApi(row) {
     warnings: parseJsonSafe(row.warnings_json, []),
     limitations: parseJsonSafe(row.limitations_json, []),
     counts: parseJsonSafe(row.counts_json, {}),
+    scopes: parseJsonSafe(row.scopes_json, []),
+    riskAssessment: parseJsonSafe(row.risk_assessment_json, {}),
+    protectionMode: row.protection_mode,
+    paused: Boolean(row.paused),
+    interactionStatus: row.interaction_status,
+    userDecision: row.user_decision,
+    detectionExplanation: row.detection_explanation,
+    destinationExternal: Boolean(row.destination_external),
     source: row.source,
     createdAt: row.created_at,
   };
@@ -32,15 +46,27 @@ function scanRowToApi(row) {
 
 export function createScansRepo(database) {
   return {
-    save({ userId, sanitized, assessment, source }) {
+    save({ userId, sanitized, assessment, source, evidence }) {
       const id = newId();
       const created = now();
+      const event = evidence || {};
+      if (event.eventKey) {
+        const existing = database.get(
+          "SELECT * FROM oauth_scans WHERE user_id = ? AND event_key = ?",
+          userId,
+          event.eventKey
+        );
+        if (existing) return { id: existing.id, createdAt: existing.created_at, duplicate: true };
+      }
       database.run(
         `INSERT INTO oauth_scans
            (id, user_id, url_sanitized, url_host, url_path, provider, endpoint_known,
             overall_level, summary, params_json, findings_json, warnings_json,
-            limitations_json, counts_json, source, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            limitations_json, counts_json, source, created_at,
+            event_id, event_key, client_id, redirect_host, response_type,
+            scopes_json, risk_assessment_json, protection_mode, paused,
+            interaction_status, user_decision, detection_explanation, destination_external)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         id,
         userId,
         sanitized,
@@ -56,13 +82,49 @@ export function createScansRepo(database) {
         JSON.stringify(assessment.limitations),
         JSON.stringify(assessment.counts),
         source || "web",
-        created
+        created,
+        event.eventId || null,
+        event.eventKey || null,
+        event.clientId || null,
+        event.redirectHost || null,
+        event.responseType || null,
+        JSON.stringify(event.scopes || assessment.params?.scopes || []),
+        JSON.stringify(event.riskAssessment || {
+          overallLevel: assessment.overall.level,
+          summary: assessment.overall.summary
+        }),
+        event.protectionMode || "unknown",
+        event.paused ? 1 : 0,
+        event.interactionStatus || "detected",
+        event.userDecision || null,
+        event.detectionExplanation || null,
+        event.destinationExternal ? 1 : 0
       );
       return { id, createdAt: created };
     },
     byId(id, userId) {
       const row = database.get("SELECT * FROM oauth_scans WHERE id = ? AND user_id = ?", id, userId);
       return row ? scanRowToApi(row) : null;
+    },
+    updateEvidenceByKey(userId, eventKey, evidence) {
+      const existing = database.get(
+        "SELECT id FROM oauth_scans WHERE user_id = ? AND event_key = ?",
+        userId,
+        eventKey
+      );
+      if (!existing) return null;
+      database.run(
+        `UPDATE oauth_scans SET paused = ?, interaction_status = ?, user_decision = ?,
+           detection_explanation = ?, protection_mode = ? WHERE id = ? AND user_id = ?`,
+        evidence.paused ? 1 : 0,
+        evidence.interactionStatus || "detected",
+        evidence.userDecision || null,
+        evidence.detectionExplanation || null,
+        evidence.protectionMode || "unknown",
+        existing.id,
+        userId
+      );
+      return this.byId(existing.id, userId);
     },
     list(userId, { limit = 50 } = {}) {
       const rows = database.all(
@@ -112,6 +174,8 @@ function appRowToApi(row) {
   return {
     id: row.id,
     name: row.name,
+    clientId: row.client_id,
+    redirectHost: row.redirect_host,
     developer: row.developer,
     homepage: row.homepage,
     connectionType: row.connection_type,
@@ -140,6 +204,52 @@ export function computeAppRisk(grantedScopes, classifyScope) {
 
 export function createAppsRepo(database) {
   return {
+    upsertObserved({ userId, clientId, redirectHost, grantedScopes, source = "extension" }) {
+      if (!clientId) return null;
+      const risk = computeAppRisk(grantedScopes, classifyScope);
+      const existing = database.get(
+        "SELECT * FROM connected_apps WHERE user_id = ? AND client_id = ? AND source = 'extension'",
+        userId,
+        clientId
+      );
+      const ts = now();
+      const identityOnly = (grantedScopes || []).every((scope) =>
+        ["openid", "email", "profile", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile"].includes(scope)
+      );
+      const level = risk?.level || "Informational";
+      if (existing) {
+        database.run(
+          `UPDATE connected_apps SET granted_scopes_json = ?, risk_level = ?, redirect_host = ?,
+             connection_type = ?, status = 'unreviewed', updated_at = ? WHERE id = ?`,
+          JSON.stringify(grantedScopes || []),
+          level,
+          redirectHost || null,
+          identityOnly ? "sign_in_only" : "data_access",
+          ts,
+          existing.id
+        );
+        return this.byId(existing.id, userId);
+      }
+      const id = newId();
+      database.run(
+        `INSERT INTO connected_apps
+         (id, user_id, name, client_id, redirect_host, connection_type, granted_scopes_json,
+          risk_level, status, source, notes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'unreviewed', 'extension', ?, ?, ?)`,
+        id,
+        userId,
+        clientId,
+        clientId,
+        redirectHost || null,
+        identityOnly ? "sign_in_only" : "data_access",
+        JSON.stringify(grantedScopes || []),
+        level,
+        "Observed during Google OAuth authorization; no claim of an account-wide grant.",
+        ts,
+        ts
+      );
+      return this.byId(id, userId);
+    },
     create({ userId, name, developer, homepage, connectionType, grantedScopes, source, notes, riskLevel }) {
       const id = newId();
       const ts = now();

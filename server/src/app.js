@@ -65,7 +65,7 @@ export function createApp(context) {
       res.setHeader("Access-Control-Allow-Credentials", "true");
       if (req.method === "OPTIONS") {
         res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
-        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-TwinTrace-Key");
         res.setHeader("Access-Control-Max-Age", "600");
         res.status(204).end();
         return;

@@ -7,12 +7,14 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
   const [projects, setProjects] = useState([]);
+  const [overview, setOverview] = useState(null);
 
   useEffect(() => {
-    Promise.all([api.stats(), api.projects()])
-      .then(([statsData, projectsData]) => {
+    Promise.all([api.stats(), api.projects(), api.overview()])
+      .then(([statsData, projectsData, overviewData]) => {
         setStats(statsData);
         setProjects(projectsData.projects);
+        setOverview(overviewData);
       })
       .catch((err) => setError(err.message));
   }, []);
@@ -75,6 +77,36 @@ export default function Dashboard() {
           <p className="small muted" style={{ marginTop: 10 }}>
             CANNOT DECIDE verdicts: {stats.byResult["CANNOT DECIDE"]}: inconclusive evidence is reported honestly instead of guessed.
           </p>
+        )}
+      </div>
+
+      <div className="card" style={{ marginTop: 18 }}>
+        <div className="inline-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <h2 style={{ margin: 0 }}>Recent OAuth security activity</h2>
+          <Link to="/app/security-reports" className="btn btn-sm">View security reports</Link>
+        </div>
+        {!overview?.recentScans?.length ? (
+          <p className="small muted" style={{ marginTop: 10 }}>
+            No OAuth authorization activity has been recorded yet.
+          </p>
+        ) : (
+          <div className="table-wrap" style={{ marginTop: 10 }}>
+            <table>
+              <thead>
+                <tr><th>Endpoint</th><th>Provider</th><th>Assessment</th><th>Observed</th></tr>
+              </thead>
+              <tbody>
+                {overview.recentScans.slice(0, 5).map((scan) => (
+                  <tr key={scan.id}>
+                    <td className="mono small">{scan.host ?? "Unknown"}</td>
+                    <td>{scan.provider ?? "Unknown"}</td>
+                    <td><span className="badge">{scan.overallLevel}</span></td>
+                    <td className="small muted">{formatDateTime(scan.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

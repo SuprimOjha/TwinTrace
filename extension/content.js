@@ -184,11 +184,15 @@
   let gateActive = false;
   let gatePending = false;
   let lastInspectionHref = "";
+  const continuedKeyPrefix = "twintrace-oauth-continued:";
+  let currentEventKey = "";
+  let currentEventId = "";
 
   function currentAuthUrl() {
     try {
       const url = new URL(window.location.href);
-      if (url.hostname !== "accounts.google.com" || !OAUTH_PATHS.includes(url.pathname)) return null;
+      if (url.protocol !== "https:" || url.hostname !== "accounts.google.com") return null;
+      if (!OAUTH_PATHS.includes(url.pathname)) return null;
       return url;
     } catch {
       return null;
@@ -224,6 +228,46 @@
     });
   }
 
+  function getEventKey(url) {
+    const key = [
+      url.hostname,
+      url.pathname,
+      url.searchParams.get("client_id") || "(missing)",
+      url.searchParams.get("redirect_uri") || "(missing)",
+      url.searchParams.get("response_type") || "(missing)",
+      url.searchParams.getAll("scope").join(" ")
+    ].join("|");
+    let digest = 0;
+    for (let i = 0; i < key.length; i += 1) digest = ((digest << 5) - digest + key.charCodeAt(i)) | 0;
+    return `oauth_${Math.abs(digest).toString(36)}`;
+  }
+
+  function recordAuthorizationDecision(userDecision, entries, clientId, redirectHost, responseType, mode, reason) {
+    const payload = {
+      eventId: currentEventId,
+      eventKey: currentEventKey,
+      timestamp: Date.now(),
+      provider: "Google",
+      clientId,
+      redirectHost,
+      responseType,
+      mode,
+      paused: true,
+      userDecision,
+      destinationExternal: !["accounts.google.com", "localhost", "127.0.0.1"].includes(redirectHost),
+      detectionExplanation: reason,
+      scopes: entries.map((entry) => ({
+        id: entry.id,
+        known: entry.known,
+        service: entry.service,
+        sensitivity: entry.sensitivity,
+        summary: entry.summary,
+        detail: entry.detail
+      }))
+    };
+    send({ type: "OAUTH_AUTHORIZATION_DECISION", event: payload });
+  }
+
   function makeText(tag, text) {
     const node = document.createElement(tag);
     node.textContent = text;
@@ -246,7 +290,7 @@
   document.addEventListener("submit", holdConsentInteraction, true);
   document.addEventListener("keydown", holdConsentInteraction, true);
 
-  function showProtectionGate(entries, redirectHost) {
+  function showProtectionGate(entries, clientId, redirectHost, responseType, mode) {
     if (activeOverlay) activeOverlay.remove();
     gateActive = true;
 
@@ -270,6 +314,8 @@
     intro.style.cssText = "font-size:13px;line-height:1.5;color:#4b5563;margin:0 0 12px;";
     const target = makeText("p", `Requested redirect destination: ${redirectHost}`);
     target.style.cssText = "font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#586273;margin:0 0 12px;";
+    const application = makeText("p", `Requesting application / client ID: ${clientId}`);
+    application.style.cssText = "font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#586273;margin:0 0 8px;";
     const list = document.createElement("ul");
     list.style.cssText = "padding-left:20px;margin:8px 0 14px;";
     for (const entry of entries) {
@@ -290,6 +336,8 @@
     cancel.style.cssText = "border:1px solid #cbd5e1;border-radius:999px;padding:9px 14px;background:#fff;color:#1f2937;font-weight:700;cursor:pointer;";
     cancel.addEventListener("click", () => {
       record("BLOCK", "User cancelled the paused Google authorization before granting this request.", entries, redirectHost);
+      recordAuthorizationDecision("cancelled", entries, clientId, redirectHost, responseType, mode, "User cancelled the paused Google OAuth authorization.");
+      try { sessionStorage.setItem(`${continuedKeyPrefix}${currentEventKey}`, "cancelled"); } catch {}
       removeGate();
       window.location.assign("https://myaccount.google.com/");
     });
@@ -300,11 +348,13 @@
     proceed.style.cssText = "border:0;border-radius:999px;padding:9px 14px;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;";
     proceed.addEventListener("click", () => {
       record("ALLOW", "User explicitly chose to continue once after reviewing the requested Google permissions.", entries, redirectHost);
+      recordAuthorizationDecision("continued_once", entries, clientId, redirectHost, responseType, mode, "User explicitly chose to continue once after reviewing the requested Google permissions.");
+      try { sessionStorage.setItem(`${continuedKeyPrefix}${currentEventKey}`, "continued_once"); } catch {}
       removeGate();
     });
 
     actions.append(cancel, proceed);
-    card.append(badge, title, intro, target, list, note, actions);
+    card.append(badge, title, intro, application, target, list, note, actions);
     overlay.appendChild(card);
     activeOverlay = overlay;
     document.documentElement.appendChild(overlay);
@@ -372,6 +422,9 @@
       redirectHost = "(invalid redirect URI)";
     }
     const clientId = parsed.searchParams.get("client_id") || "(not provided)";
+    const responseType = parsed.searchParams.get("response_type") || "(not provided)";
+    currentEventKey = getEventKey(parsed);
+    currentEventId = `evt_${currentEventKey}`;
 
     ext.runtime.sendMessage({ type: "GET_STATE" }, (state) => {
       clearTimeout(pendingFallback);
@@ -385,8 +438,16 @@
       showPermissionBanner(entries, clientId, redirectHost, mode);
 
       if (mode === "protection" && rules.blockHighRiskOAuth !== false && risky) {
-        record("WARN", "Authorization paused by TwinTrace Protection mode because high-risk or unknown scopes were requested.", entries, redirectHost);
-        showProtectionGate(entries, redirectHost);
+        let priorDecision = null;
+        try { priorDecision = sessionStorage.getItem(`${continuedKeyPrefix}${currentEventKey}`); } catch {}
+        if (priorDecision === "continued_once" || priorDecision === "cancelled") {
+          removeGate();
+          record("ALLOW", `Previous local ${priorDecision} decision preserved for this authorization instance; protection remains enabled.`, entries, redirectHost);
+        } else {
+          record("WARN", "Authorization paused by TwinTrace Protection mode because high-risk or unknown scopes were requested.", entries, redirectHost);
+          recordAuthorizationDecision("detected", entries, clientId, redirectHost, responseType, mode, "Authorization paused by TwinTrace Protection mode for high-risk or unknown scopes.");
+          showProtectionGate(entries, clientId, redirectHost, responseType, mode);
+        }
       } else {
         removeGate();
       }

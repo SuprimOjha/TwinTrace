@@ -5,12 +5,15 @@ import { Spinner, ErrorBanner, StatusBadge, EmptyState } from "../components/ui.
 
 export default function Reports() {
   const [experiments, setExperiments] = useState(null);
+  const [scans, setScans] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    api
-      .experiments()
-      .then((data) => setExperiments(data.experiments.filter((experiment) => experiment.status === "completed")))
+    Promise.all([api.experiments(), api.scans()])
+      .then(([experimentData, scanData]) => {
+        setExperiments(experimentData.experiments.filter((experiment) => experiment.status === "completed"));
+        setScans(scanData.scans);
+      })
       .catch((err) => setError(err.message));
   }, []);
 
@@ -27,6 +30,51 @@ export default function Reports() {
             experiment. Reports contain only data captured during the experiment.
           </p>
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 18 }}>
+        <h2>OAuth security evidence</h2>
+        {!scans?.length ? (
+          <EmptyState title="No OAuth evidence reports yet">
+            Browser authorization observations and saved OAuth assessments will appear here.
+          </EmptyState>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Event</th><th>Client / host</th><th>Status</th><th>Risk</th><th>Observed</th><th>Export</th></tr>
+              </thead>
+              <tbody>
+                {scans.slice(0, 50).map((scan) => (
+                  <tr key={scan.id}>
+                    <td className="mono small">{scan.eventId || scan.id.slice(0, 12)}</td>
+                    <td className="small">{scan.clientId || scan.host || "Unknown"}</td>
+                    <td><span className="badge">{scan.interactionStatus || "detected"}</span></td>
+                    <td><span className="badge">{scan.overallLevel}</span></td>
+                    <td className="small muted">{formatDateTime(scan.createdAt)}</td>
+                    <td>
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(scan, null, 2)], { type: "application/json" });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement("a");
+                          link.href = url;
+                          link.download = `twintrace-oauth-${scan.eventId || scan.id}.json`;
+                          link.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                      >
+                        JSON
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {experiments.length === 0 ? (

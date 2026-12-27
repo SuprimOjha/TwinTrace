@@ -199,6 +199,57 @@ describe("OAuth security platform API", () => {
     const scans = await server.api("/api/scans", { cookie: user.cookie });
     assert.equal(scans.data.scans.length, 1);
     assert.equal(scans.data.scans[0].source, "extension");
+
+    const observation = {
+      type: "oauth_authorization_observed",
+      eventId: "evt_duplicate_test",
+      eventKey: "oauth_duplicate_test",
+      timestamp: Date.now(),
+      provider: "Google",
+      clientId: "controlled.apps.googleusercontent.com",
+      redirectHost: "example.test",
+      responseType: "code",
+      mode: "protection",
+      paused: true,
+      userDecision: null,
+      detectionExplanation: "Recognized Google OAuth authorization endpoint.",
+      scopes: [
+        { id: "openid", known: true, service: "Google Sign-In", sensitivity: "informational" },
+        { id: "https://www.googleapis.com/auth/gmail.readonly", known: true, service: "Gmail", sensitivity: "high" },
+      ],
+    };
+    const first = await server.api("/api/extension/events", {
+      method: "POST",
+      body: observation,
+      headers: { "x-twintrace-key": rawKey },
+    });
+    assert.equal(first.status, 201);
+    const duplicate = await server.api("/api/extension/events", {
+      method: "POST",
+      body: observation,
+      headers: { "x-twintrace-key": rawKey },
+    });
+    assert.equal(duplicate.status, 200);
+    assert.equal(duplicate.data.duplicate, true);
+
+    const decision = await server.api("/api/extension/events", {
+      method: "POST",
+      body: { ...observation, type: "oauth_authorization_decision", userDecision: "cancelled", paused: true },
+      headers: { "x-twintrace-key": rawKey },
+    });
+    assert.equal(decision.status, 200);
+    const report = await server.api(`/api/scans/${decision.data.id}`, { cookie: user.cookie });
+    assert.equal(report.status, 200);
+    assert.equal(report.data.scan.interactionStatus, "cancelled");
+    assert.equal(report.data.scan.userDecision, "cancelled");
+    assert.equal(report.data.scan.paused, true);
+
+    const unauthorized = await server.api("/api/extension/events", {
+      method: "POST",
+      body: observation,
+      headers: { "x-twintrace-key": "tt_live_invalid" },
+    });
+    assert.equal(unauthorized.status, 401);
   });
 
   test("account deletion removes every record for the user", async () => {

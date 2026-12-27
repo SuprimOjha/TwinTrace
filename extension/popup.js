@@ -230,7 +230,8 @@ function render(rawUrl, pageAudit = null) {
 
   const isHttps = parsed.protocol === "https:";
   const platform = detectPlatform(trimmed);
-  const isGoogleOAuth = parsed.hostname === "accounts.google.com" &&
+  const isGoogleOAuth = parsed.protocol === "https:" &&
+    parsed.hostname === "accounts.google.com" &&
     ["/o/oauth2/auth", "/o/oauth2/v2/auth", "/signin/oauth"].includes(parsed.pathname);
   const scopes = isGoogleOAuth
     ? [...new Set((parsed.searchParams.getAll("scope").join(" ") || "").trim().split(/\s+/).filter(Boolean))].map(classifyScope)

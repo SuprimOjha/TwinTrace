@@ -1,24 +1,28 @@
 import fs from "node:fs";
-import { execSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { startServer } from "../../src/app.js";
 
-const ROOT = new URL("../../../", import.meta.url).pathname;
-const DIST = `${ROOT}client/dist`;
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const DIST = path.join(ROOT, "client", "dist");
 
 async function ensureProductionBuild() {
   if (!fs.existsSync(`${DIST}/index.html`)) {
     console.log("[e2e] building the production client first…");
-    execSync("npm run build", { cwd: ROOT, stdio: "inherit" });
+    const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+    execFileSync(npmCommand, ["run", "build"], { cwd: ROOT, stdio: "inherit" });
   }
 }
 
 test("frontend end-to-end against the production build", async (t) => {
   await ensureProductionBuild();
 
-  const dir = fs.mkdtempSync("/tmp/twintrace-e2e-");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "twintrace-e2e-"));
   const handles = await startServer({
     port: 0,
     dbPath: `${dir}/db.sqlite`,

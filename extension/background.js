@@ -81,7 +81,7 @@ const SENSITIVE_URL_PARAMS = new Set(["code", "access_token", "id_token", "refre
 function detectOAuthAuthorization(rawUrl) {
   try {
     const url = new URL(rawUrl);
-    if (url.hostname !== "accounts.google.com") return null;
+    if (url.protocol !== "https:" || url.hostname !== "accounts.google.com") return null;
     if (!OAUTH_PATHS.includes(url.pathname)) return null;
     return url;
   } catch {
@@ -108,19 +108,36 @@ function scopeRiskLevel(entries) {
 async function syncToAccount(payload) {
   try {
     const { serverUrl, apiKey } = await ext.storage.local.get(["serverUrl", "apiKey"]);
-    if (!serverUrl || !apiKey) return { synced: false };
+    if (!serverUrl || !apiKey) return { synced: false, reason: "not_configured" };
     const res = await fetch(`${serverUrl}/api/extension/events`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-TwinTrace-Key": apiKey },
       body: JSON.stringify(payload)
     });
-    return { synced: res.ok, status: res.status };
-  } catch {
-    return { synced: false };
+    let data = null;
+    try { data = await res.json(); } catch {}
+    return { synced: res.ok, status: res.status, duplicate: Boolean(data?.duplicate), error: data?.error || null };
+  } catch (error) {
+    return { synced: false, reason: "server_unavailable", error: error?.message || "Server unavailable" };
   }
 }
 
 const recentOAuthDetections = new Map();
+const oauthEventKeys = new Map();
+
+function safeOAuthEventKey(parsed) {
+  const stable = [
+    parsed.hostname,
+    parsed.pathname,
+    parsed.searchParams.get("client_id") || "(missing)",
+    parsed.searchParams.get("redirect_uri") || "(missing)",
+    parsed.searchParams.get("response_type") || "(missing)",
+    parsed.searchParams.getAll("scope").join(" ")
+  ].join("|");
+  let hash = 0;
+  for (let i = 0; i < stable.length; i += 1) hash = ((hash << 5) - hash + stable.charCodeAt(i)) | 0;
+  return `oauth_${Math.abs(hash).toString(36)}`;
+}
 
 async function handleOAuthNavigation(tabId, rawUrl) {
   const parsed = detectOAuthAuthorization(rawUrl);
@@ -139,6 +156,11 @@ async function handleOAuthNavigation(tabId, rawUrl) {
   const scopeValue = parsed.searchParams.getAll("scope").join(" ");
   const scopes = TWINTRACE_SCOPES.splitScopes(scopeValue);
   const entries = scopes.map((scope) => TWINTRACE_SCOPES.classifyScope(scope));
+  let eventKey = oauthEventKeys.get(detectionKey);
+  if (!eventKey) {
+    eventKey = safeOAuthEventKey(parsed);
+    oauthEventKeys.set(detectionKey, eventKey);
+  }
   const worst = scopeRiskLevel(entries);
   const state = await getState();
   const risky = entries.some((entry) =>
@@ -149,9 +171,14 @@ async function handleOAuthNavigation(tabId, rawUrl) {
   const decision = state.mode === "monitoring" || !risky ? "ALLOW" : "WARN";
 
   let redirectHost = "(unspecified)";
+  let destinationExternal = false;
   try {
     const redirect = parsed.searchParams.get("redirect_uri");
-    if (redirect) redirectHost = new URL(redirect).hostname;
+    if (redirect) {
+      const redirectUrl = new URL(redirect);
+      redirectHost = redirectUrl.hostname;
+      destinationExternal = redirectUrl.hostname !== "accounts.google.com";
+    }
   } catch {
     redirectHost = "(invalid redirect URI)";
   }
@@ -160,6 +187,12 @@ async function handleOAuthNavigation(tabId, rawUrl) {
   else updateBadge(tabId, "ALLOW");
 
   await appendHistory({
+    eventId: `evt_${eventKey}`,
+    eventKey,
+    status: decision === "WARN" ? "detected" : "detected",
+    paused: false,
+    userDecision: null,
+    clientId: parsed.searchParams.get("client_id") || "(not provided)",
     source: "browser_extension_oauth",
     decision,
     pageUrl: "accounts.google.com (authorization request)",
@@ -178,10 +211,19 @@ async function handleOAuthNavigation(tabId, rawUrl) {
   // Sync only a minimal assessment summary. Never sync state, nonce, codes,
   // tokens, code challenges, or the raw authorization URL.
   void syncToAccount({
-    type: "oauth_detected",
+    type: "oauth_authorization_observed",
+    eventId: `evt_${eventKey}`,
+    eventKey,
+    timestamp: Date.now(),
     provider: "Google",
+    clientId: parsed.searchParams.get("client_id") || "(not provided)",
     redirectHost,
+    destinationExternal,
+    responseType: parsed.searchParams.get("response_type") || null,
     mode: state.mode,
+    paused: false,
+    userDecision: null,
+    detectionExplanation: "Recognized HTTPS accounts.google.com authorization endpoint with an OAuth client_id and known Google authorization path.",
     scopes: entries.map(({ id, service, sensitivity, known }) => ({
       id, service, sensitivity, known
     }))
@@ -374,6 +416,44 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "RECORD_EVENT") {
       await appendHistory(message.event || {});
       sendResponse({ ok: true });
+      return;
+    }
+
+    if (message?.type === "OAUTH_AUTHORIZATION_DECISION") {
+      const event = message.event || {};
+      await appendHistory({
+        eventId: event.eventId,
+        eventKey: event.eventKey,
+        status: event.userDecision === "cancelled" ? "cancelled" : "user_approved",
+        paused: Boolean(event.paused),
+        userDecision: event.userDecision,
+        clientId: event.clientId,
+        source: "browser_extension_oauth_gate",
+        decision: event.userDecision === "cancelled" ? "BLOCK" : "ALLOW",
+        pageUrl: "accounts.google.com (authorization request)",
+        destination: event.redirectHost,
+        service: "Google OAuth",
+        observedParams: ["scope"],
+        reason: event.detectionExplanation,
+        scopes: event.scopes
+      });
+      const sync = await syncToAccount({
+        type: "oauth_authorization_decision",
+        eventId: event.eventId,
+        eventKey: event.eventKey,
+        timestamp: event.timestamp || Date.now(),
+        provider: "Google",
+        clientId: event.clientId,
+        redirectHost: event.redirectHost,
+        destinationExternal: Boolean(event.destinationExternal),
+        responseType: event.responseType,
+        mode: event.mode,
+        paused: Boolean(event.paused),
+        userDecision: event.userDecision,
+        detectionExplanation: event.detectionExplanation,
+        scopes: event.scopes
+      });
+      sendResponse({ ok: true, sync });
       return;
     }
 
