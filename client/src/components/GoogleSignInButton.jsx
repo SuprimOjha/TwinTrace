@@ -4,7 +4,12 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 export default function GoogleSignInButton({ onCredential, onError }) {
   const containerRef = useRef(null);
+  const onCredentialRef = useRef(onCredential);
+  const onErrorRef = useRef(onError);
   const [ready, setReady] = useState(false);
+
+  onCredentialRef.current = onCredential;
+  onErrorRef.current = onError;
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) return undefined;
@@ -16,10 +21,10 @@ export default function GoogleSignInButton({ onCredential, onError }) {
         client_id: GOOGLE_CLIENT_ID,
         callback: (response) => {
           if (!response?.credential) {
-            onError?.("Google did not return a sign-in credential.");
+            onErrorRef.current?.("Google did not return a sign-in credential.");
             return;
           }
-          onCredential(response.credential);
+          onCredentialRef.current(response.credential);
         },
         auto_select: false
       });
@@ -45,14 +50,14 @@ export default function GoogleSignInButton({ onCredential, onError }) {
       script.async = true;
       script.defer = true;
       script.onload = render;
-      script.onerror = () => onError?.("Google sign-in could not be loaded.");
+      script.onerror = () => onErrorRef.current?.("Google sign-in could not be loaded.");
       document.head.appendChild(script);
     }
 
     return () => {
       cancelled = true;
     };
-  }, [onCredential, onError]);
+  }, []);
 
   if (!GOOGLE_CLIENT_ID) {
     return <p className="muted small">Google sign-in will appear after VITE_GOOGLE_CLIENT_ID is configured.</p>;

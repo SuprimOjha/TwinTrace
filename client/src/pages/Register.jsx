@@ -79,7 +79,7 @@ export default function Register() {
             />
           </div>
           <div className="field">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">Create a TwinTrace password</label>
             <input
               id="password"
               type="password"
@@ -89,7 +89,7 @@ export default function Register() {
               required
               minLength={8}
             />
-            <span className="small muted">At least 8 characters. Stored hashed with scrypt.</span>
+            <span className="small muted">At least 8 characters. Stored hashed with scrypt. Never enter your Gmail password here.</span>
           </div>
           <button type="submit" className="btn-primary btn-block btn-lg" disabled={busy}>
             {busy ? "Creating account…" : "Create account"}

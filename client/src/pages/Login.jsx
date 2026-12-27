@@ -65,7 +65,7 @@ export default function Login() {
             />
           </div>
           <div className="field">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">TwinTrace password</label>
             <input
               id="password"
               type="password"

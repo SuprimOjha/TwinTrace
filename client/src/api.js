@@ -3,6 +3,24 @@ import { assessUrl, classifyScope } from "./lib/oauthEngine.js";
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const LOCAL_STORE_KEY = "twintrace_local_workspace_v1";
 
+// Remove credentials written by the old browser-only fallback. Authentication
+// now requires the backend; existing local workspace records are left intact.
+if (typeof window !== "undefined") {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STORE_KEY);
+    if (raw) {
+      const store = JSON.parse(raw);
+      if (Array.isArray(store.users)) {
+        store.users = store.users.map(({ password, ...user }) => user);
+      }
+      store.currentUserId = null;
+      window.localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(store));
+    }
+  } catch {
+    // Ignore unavailable or malformed browser storage.
+  }
+}
+
 export class ApiError extends Error {
   constructor(message, status, field) {
     super(message);
