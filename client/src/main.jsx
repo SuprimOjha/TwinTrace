@@ -2,18 +2,31 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./AuthContext.jsx";
+import { OnboardingProvider } from "./components/onboarding/OnboardingProvider.jsx";
 import AppShell from "./components/AppShell.jsx";
 import { Spinner } from "./components/ui.jsx";
 
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
-import Overview from "./pages/Overview.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
+import Projects from "./pages/Projects.jsx";
+import ProjectDetail from "./pages/ProjectDetail.jsx";
+import NewExperiment from "./pages/NewExperiment.jsx";
+import AuthLab from "./pages/AuthLab.jsx";
+import LabScenarioDetail from "./pages/LabScenarioDetail.jsx";
+import ExperimentRunning from "./pages/ExperimentRunning.jsx";
+import ExperimentResult from "./pages/ExperimentResult.jsx";
+import History from "./pages/History.jsx";
+import Reports from "./pages/Reports.jsx";
+import Billing from "./pages/Billing.jsx";
+import Settings from "./pages/Settings.jsx";
+import PrivacyGuard from "./pages/PrivacyGuard.jsx";
+import PrivacyPolicies from "./pages/PrivacyPolicies.jsx";
+import ValidationWorkspace from "./pages/ValidationWorkspace.jsx";
 import ScanOAuth from "./pages/ScanOAuth.jsx";
 import ConnectedApps from "./pages/ConnectedApps.jsx";
 import SecurityReports from "./pages/SecurityReports.jsx";
-import Upgrade from "./pages/Upgrade.jsx";
-import Settings from "./pages/Settings.jsx";
 import "./styles.css";
 
 function Protected({ children }) {
@@ -35,7 +48,8 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
+        <OnboardingProvider>
+          <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
@@ -47,15 +61,28 @@ function App() {
               </Protected>
             }
           >
-            <Route index element={<Overview />} />
+            <Route index element={<Dashboard />} />
+            <Route path="projects" element={<Projects />} />
+            <Route path="projects/:id" element={<ProjectDetail />} />
+            <Route path="projects/:id/new-experiment" element={<NewExperiment />} />
+            <Route path="lab" element={<AuthLab />} />
+            <Route path="lab/:scenarioId" element={<LabScenarioDetail />} />
+            <Route path="experiments" element={<History />} />
+            <Route path="experiments/:id/running" element={<ExperimentRunning />} />
+            <Route path="experiments/:id" element={<ExperimentResult />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="guard" element={<PrivacyGuard />} />
+            <Route path="policies" element={<PrivacyPolicies />} />
             <Route path="scan" element={<ScanOAuth />} />
             <Route path="apps" element={<ConnectedApps />} />
-            <Route path="reports" element={<SecurityReports />} />
-            <Route path="upgrade" element={<Upgrade />} />
+            <Route path="security-reports" element={<SecurityReports />} />
+            <Route path="validation" element={<ValidationWorkspace />} />
+            <Route path="billing" element={<Billing />} />
             <Route path="settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          </Routes>
+        </OnboardingProvider>
       </BrowserRouter>
     </AuthProvider>
   );

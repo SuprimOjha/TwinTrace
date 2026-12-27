@@ -33,7 +33,7 @@ export default function Login() {
           <img src="/twintrace-logo.png" alt="TwinTrace" style={{ width: "auto", height: 46, borderRadius: 0 }} />
         </div>
         <h1>Sign in</h1>
-        <p className="muted small">Sign in with your TwinTrace email and password.</p>
+        <p className="muted small">Access your privacy-flow experiments.</p>
         <ErrorBanner message={error} />
         <form onSubmit={handleSubmit}>
           <div className="field">
@@ -48,7 +48,7 @@ export default function Login() {
             />
           </div>
           <div className="field">
-            <label htmlFor="password">TwinTrace password</label>
+            <label htmlFor="password">Password</label>
             <input
               id="password"
               type="password"

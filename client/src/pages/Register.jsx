@@ -37,7 +37,7 @@ export default function Register() {
           <img src="/twintrace-logo.png" alt="TwinTrace" style={{ width: "auto", height: 46, borderRadius: 0 }} />
         </div>
         <h1>Create your account</h1>
-        <p className="muted small">Create a TwinTrace account using your email and a password.</p>
+        <p className="muted small">Free, local, and built for controlled privacy experiments.</p>
         <ErrorBanner message={error} />
         <form onSubmit={handleSubmit}>
           <div className="field">
@@ -62,7 +62,7 @@ export default function Register() {
             />
           </div>
           <div className="field">
-            <label htmlFor="password">Create a TwinTrace password</label>
+            <label htmlFor="password">Password</label>
             <input
               id="password"
               type="password"
@@ -72,7 +72,7 @@ export default function Register() {
               required
               minLength={8}
             />
-            <span className="small muted">At least 8 characters. Stored hashed with scrypt. Never enter your Gmail password here.</span>
+            <span className="small muted">At least 8 characters. Stored hashed with scrypt.</span>
           </div>
           <button type="submit" className="btn-primary btn-block btn-lg" disabled={busy}>
             {busy ? "Creating account…" : "Create account"}

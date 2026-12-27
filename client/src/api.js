@@ -506,9 +506,36 @@ export const api = {
   // Account
   deleteAccount: () => request("/account", { method: "DELETE", body: { confirm: "DELETE" } }),
 
-  // Preserved development/testing capabilities (engine + lab, not in primary nav)
+  // Controlled experiment workspace and policy analysis
   stats: () => request("/stats"),
-  labScenarios: () => request("/lab/scenarios")
+  projects: () => request("/projects"),
+  project: (id) => request(`/projects/${id}`),
+  createProject: (payload) => request("/projects", { method: "POST", body: payload }),
+  updateProject: (id, payload) => request(`/projects/${id}`, { method: "PATCH", body: payload }),
+  deleteProject: (id) => request(`/projects/${id}`, { method: "DELETE" }),
+  experiments: (filters = {}) => {
+    const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined && value !== ""));
+    const query = params.toString();
+    return request(`/experiments${query ? `?${query}` : ""}`);
+  },
+  experiment: (id) => request(`/experiments/${id}`),
+  experimentStatus: (id) => request(`/experiments/${id}/status`),
+  createExperiment: (payload) => request("/experiments", { method: "POST", body: payload }),
+  labScenarios: () => request("/lab/scenarios"),
+  labScenario: (id) => request(`/lab/scenarios/${id}`),
+  privacyGuardSettings: () => request("/privacy-guard/settings"),
+  savePrivacyGuardSettings: (payload) => request("/privacy-guard/settings", { method: "PUT", body: payload }),
+  privacyGuardScans: () => request("/privacy-guard/scans"),
+  analyzePrivacyGuard: (payload) => request("/privacy-guard/analyze", { method: "POST", body: payload }),
+  analyzePolicy: (payload) => request("/intelligence/policy/analyze", { method: "POST", body: payload }),
+  validationEntries: () => request("/validation"),
+  createValidationEntry: (payload) => request("/validation", { method: "POST", body: payload }),
+  deleteValidationEntry: (id) => request(`/validation/${id}`, { method: "DELETE" })
+};
+
+export const SCENARIO_LABELS = {
+  signup: "Email + phone signup", password: "Email + password", oauth: "OAuth 2.0 / OIDC (simulated)",
+  magic: "Email magic link", "otp-email": "Email OTP", "otp-sms": "SMS OTP", passkey: "Passkey / WebAuthn", sso: "Enterprise SSO (simulated)"
 };
 
 export function formatDateTime(ts) {
