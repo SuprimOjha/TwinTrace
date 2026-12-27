@@ -417,15 +417,28 @@ async function localRequest(path, { method = "GET", body = {} } = {}) {
  */
 async function request(path, { method = "GET", body } = {}) {
   let response;
+  let data = null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
   try {
     response = await fetch(`${BASE}${path}`, {
       method,
       credentials: BASE.startsWith("http") ? "include" : "same-origin",
       headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal
     });
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      data = await response.json().catch(() => null);
+    }
   } catch {
+    // A sleeping or unreachable API must never leave the login screen loading forever.
     return localRequest(path, { method, body });
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -435,11 +448,6 @@ async function request(path, { method = "GET", body } = {}) {
     (response.status === 401 && (path === "/auth/me" || path === "/auth/login" || hasLocalSession()))
   ) {
     return localRequest(path, { method, body });
-  }
-
-  let data = null;
-  if (contentType.includes("application/json")) {
-    data = await response.json().catch(() => null);
   }
 
   if (!response.ok) {
