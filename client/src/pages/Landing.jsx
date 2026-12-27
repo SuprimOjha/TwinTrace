@@ -16,11 +16,12 @@ export default function Landing() {
       </div>
 
       <section className="hero">
-        <div className="eyebrow">Google OAuth Inspector</div>
-        <h1>See what apps ask for before you <span className="hand-accent">share.</span></h1>
+        <div className="eyebrow">Google OAuth permission intelligence</div>
+        <h1>Know what applications can access. Understand what you <span className="hand-accent">share.</span></h1>
         <p className="sub">
-          Paste any Google sign-in link to check every requested permission and risk in plain
-          language — computed locally on your device.
+          TwinTrace explains what a website's Google sign-in really asks for - before you approve it.
+          Paste an authorization URL and see every requested permission in plain language, with an
+          evidence-based risk assessment computed locally on your device.
         </p>
         <div className="cta">
           <Link to="/register" className="btn btn-primary btn-lg">Create a free account</Link>
