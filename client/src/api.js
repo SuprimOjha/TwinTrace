@@ -3,8 +3,8 @@ import { assessUrl, classifyScope } from "./lib/oauthEngine.js";
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const LOCAL_STORE_KEY = "twintrace_local_workspace_v1";
 
-// Remove credentials written by the old browser-only fallback. Authentication
-// now requires the backend; existing local workspace records are left intact.
+// Remove legacy plaintext credentials from earlier browser-only builds.
+// Offline accounts created by the current fallback use PBKDF2 hashes instead.
 if (typeof window !== "undefined") {
   try {
     const raw = window.localStorage.getItem(LOCAL_STORE_KEY);
@@ -13,7 +13,10 @@ if (typeof window !== "undefined") {
       if (Array.isArray(store.users)) {
         store.users = store.users.map(({ password, ...user }) => user);
       }
-      store.currentUserId = null;
+      // Keep the local session only when it belongs to a hashed-password account.
+      if (!store.users.some((user) => user.id === store.currentUserId && user.passwordHash && user.passwordSalt)) {
+        store.currentUserId = null;
+      }
       window.localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(store));
     }
   } catch {
@@ -69,8 +72,58 @@ function publicUser(u) {
     id: u.id,
     email: u.email,
     displayName: u.displayName || null,
-    createdAt: u.createdAt
+    createdAt: u.createdAt,
+    storageMode: "local"
   };
+}
+
+function toBase64(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value) {
+  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+}
+
+async function hashLocalPassword(password, salt = crypto.getRandomValues(new Uint8Array(16))) {
+  if (!globalThis.crypto?.subtle) {
+    throw new ApiError("Secure local sign-in requires a modern browser on HTTPS.", 0);
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+    key,
+    256
+  );
+  return { salt: toBase64(salt), hash: toBase64(new Uint8Array(bits)) };
+}
+
+function constantTimeEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+async function verifyLocalPassword(password, user) {
+  if (!user?.passwordHash || !user?.passwordSalt) return false;
+  const result = await hashLocalPassword(password, fromBase64(user.passwordSalt));
+  return constantTimeEqual(result.hash, user.passwordHash);
+}
+
+function hasLocalSession() {
+  const store = loadStore();
+  return Boolean(store.users.find((user) => user.id === store.currentUserId && user.passwordHash && user.passwordSalt));
 }
 
 function requireUser(store) {
@@ -92,7 +145,7 @@ function highestScopeLevel(scopes = []) {
   return best;
 }
 
-function localRequest(path, { method = "GET", body = {} } = {}) {
+async function localRequest(path, { method = "GET", body = {} } = {}) {
   const store = loadStore();
 
   if (path === "/auth/register" && method === "POST") {
@@ -108,11 +161,13 @@ function localRequest(path, { method = "GET", body = {} } = {}) {
     if (store.users.some((u) => u.email === email)) {
       throw new ApiError("An account with this email already exists.", 409, "email");
     }
+    const credentials = await hashLocalPassword(password);
     const user = {
       id: makeId("usr"),
       email,
       displayName: displayName || null,
-      password,
+      passwordSalt: credentials.salt,
+      passwordHash: credentials.hash,
       createdAt: Date.now()
     };
     store.users.push(user);
@@ -124,8 +179,8 @@ function localRequest(path, { method = "GET", body = {} } = {}) {
   if (path === "/auth/login" && method === "POST") {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
-    const user = store.users.find((u) => u.email === email && u.password === password);
-    if (!user) {
+    const user = store.users.find((u) => u.email === email);
+    if (!user || !(await verifyLocalPassword(password, user))) {
       throw new ApiError("Invalid email or password.", 401);
     }
     store.currentUserId = user.id;
@@ -146,14 +201,16 @@ function localRequest(path, { method = "GET", body = {} } = {}) {
 
   if (path === "/auth/change-password" && method === "POST") {
     const user = requireUser(store);
-    if (user.password !== String(body.currentPassword || "")) {
+    if (!(await verifyLocalPassword(String(body.currentPassword || ""), user))) {
       throw new ApiError("Current password is incorrect.", 400);
     }
     const nextPassword = String(body.newPassword || "");
     if (nextPassword.length < 8) {
       throw new ApiError("New password must be at least 8 characters.", 400);
     }
-    user.password = nextPassword;
+    const credentials = await hashLocalPassword(nextPassword);
+    user.passwordSalt = credentials.salt;
+    user.passwordHash = credentials.hash;
     saveStore(store);
     return { ok: true };
   }
@@ -354,9 +411,9 @@ function localRequest(path, { method = "GET", body = {} } = {}) {
 /**
  * TwinTrace API client.
  *
- * Calls the configured backend first. When deployed as a standalone static
- * SPA without a reachable backend, falls back to local browser storage so
- * accounts, OAuth scans, and connected-app records still work locally.
+ * The backend is preferred. If it is unavailable, an explicitly local,
+ * browser-only workspace is used so users can still sign in and test scans.
+ * Local accounts are device/browser-specific and are not server accounts.
  */
 async function request(path, { method = "GET", body } = {}) {
   let response;
@@ -368,12 +425,16 @@ async function request(path, { method = "GET", body } = {}) {
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch {
-    throw new ApiError("The TwinTrace authentication server is unavailable. Please try again later.", 0);
+    return localRequest(path, { method, body });
   }
 
   const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json") && response.status === 404) {
-    throw new ApiError("The TwinTrace API is not connected. Check the VITE_API_URL deployment setting.", 404);
+  if (
+    (!contentType.includes("application/json") && response.status === 404) ||
+    [502, 503, 504].includes(response.status) ||
+    (response.status === 401 && (path === "/auth/me" || hasLocalSession()))
+  ) {
+    return localRequest(path, { method, body });
   }
 
   let data = null;

@@ -96,6 +96,13 @@ export default function AppShell() {
           </div>
         </header>
         <main className="content">
+          {user?.storageMode === "local" && (
+            <div className="banner banner-warn" role="status">
+              <strong>Local account mode:</strong> The TwinTrace backend is currently unavailable.
+              This account and its reports are stored only in this browser and will not sync to other devices.
+              Reconnect the backend for shared, server-backed accounts.
+            </div>
+          )}
           <Outlet />
         </main>
       </div>
