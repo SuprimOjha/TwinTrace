@@ -30,7 +30,8 @@
     warnOnInsecurePassword: true,
     blockOnInsecurePassword: false,
     blockedDomains: [],
-    trustedDomains: []
+    trustedDomains: [],
+    blockHighRiskOAuth: true
   };
 
   function getHost(url) {

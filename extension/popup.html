@@ -41,6 +41,11 @@
           <button id="open-monitor-site" class="btn btn-soft btn-full" type="button">Open site & start monitoring</button>
           <div id="site-test-status" class="site-test-status" role="status">Use synthetic test data only. No credentials or real account details.</div>
         </div>
+        <div class="oauth-firewall-card">
+          <div class="oauth-firewall-title">Google Permission Firewall</div>
+          <p>In Protect mode, high-risk or unknown Google OAuth permissions are paused before you approve the consent screen. You can cancel or explicitly continue once.</p>
+          <div id="oauth-firewall-state" role="status">Warning mode: permissions are explained, not paused.</div>
+        </div>
         <p class="section-divider">URL and OAuth inspection</p>
         <p class="lead">
           Inspect sign-in pages, return redirects, and Google OAuth scopes locally. Nothing is sent off your device.
@@ -71,6 +76,7 @@
           <label><input type="checkbox" id="rule-secrets" /> Block 3rd-party secrets (Cat B/C/E)</label>
           <label><input type="checkbox" id="rule-pii" /> Warn on 3rd-party PII (Cat A)</label>
           <label><input type="checkbox" id="rule-http" /> Warn on plain HTTP passwords</label>
+          <label><input type="checkbox" id="rule-oauth-sensitive" checked /> Pause high-risk / unknown Google OAuth permissions in Protect mode</label>
         </div>
         <div class="actions">
           <button id="save-rules" class="btn btn-soft" type="button">Save Rules</button>

@@ -120,40 +120,72 @@ async function syncToAccount(payload) {
   }
 }
 
-let lastOAuthDetectionAt = 0;
+const recentOAuthDetections = new Map();
 
 async function handleOAuthNavigation(tabId, rawUrl) {
   const parsed = detectOAuthAuthorization(rawUrl);
   if (!parsed || typeof TWINTRACE_SCOPES === "undefined") return;
 
-  // Debounce repeated navigation events for the same page.
-  if (Date.now() - lastOAuthDetectionAt < 1500) return;
-  lastOAuthDetectionAt = Date.now();
+  // Deduplicate per tab + URL. A global debounce incorrectly hid simultaneous
+  // OAuth requests opened in different tabs.
+  const detectionKey = `${tabId}:${parsed.href}`;
+  const previousAt = recentOAuthDetections.get(detectionKey) || 0;
+  if (Date.now() - previousAt < 2500) return;
+  recentOAuthDetections.set(detectionKey, Date.now());
+  for (const [key, at] of recentOAuthDetections) {
+    if (Date.now() - at > 15000) recentOAuthDetections.delete(key);
+  }
 
-  const scopes = TWINTRACE_SCOPES.splitScopes(parsed.searchParams.get("scope") || "");
-  const entries = scopes.map((s) => TWINTRACE_SCOPES.classifyScope(s));
+  const scopeValue = parsed.searchParams.getAll("scope").join(" ");
+  const scopes = TWINTRACE_SCOPES.splitScopes(scopeValue);
+  const entries = scopes.map((scope) => TWINTRACE_SCOPES.classifyScope(scope));
   const worst = scopeRiskLevel(entries);
-  const sanitizedUrl = sanitizeOAuthUrl(new URL(parsed.toString()));
-  const sensitiveCallback = [...parsed.searchParams.keys()].some((k) => SENSITIVE_URL_PARAMS.has(k.toLowerCase()));
+  const state = await getState();
+  const risky = entries.some((entry) =>
+    !entry.known || entry.sensitivity === "high" || entry.sensitivity === "critical"
+  );
+  // The content script pauses the consent UI in Protection mode. The service
+  // worker records a warning here; it does not claim a network-level block.
+  const decision = state.mode === "monitoring" || !risky ? "ALLOW" : "WARN";
 
-  const badgeFor = { critical: "BLOCK", high: "WARN", medium: "WARN" };
-  if (badgeFor[worst]) updateBadge(tabId, badgeFor[worst]);
+  let redirectHost = "(unspecified)";
+  try {
+    const redirect = parsed.searchParams.get("redirect_uri");
+    if (redirect) redirectHost = new URL(redirect).hostname;
+  } catch {
+    redirectHost = "(invalid redirect URI)";
+  }
+
+  if (decision === "WARN") updateBadge(tabId, "WARN");
+  else updateBadge(tabId, "ALLOW");
 
   await appendHistory({
     source: "browser_extension_oauth",
-    decision: sensitiveCallback ? "WARN" : worst === "high" || worst === "critical" ? "WARN" : "ALLOW",
+    decision,
     pageUrl: "accounts.google.com (authorization request)",
-    destination: parsed.searchParams.get("redirect_uri")?.split("/")[2] || "(unspecified)",
+    destination: redirectHost,
     service: "Google OAuth",
     observedParams: ["scope"],
-    reason: sensitiveCallback
-      ? "Callback URL with authorization secrets was opened - values were never stored."
-      : `Authorization request detected: ${scopes.length} scope(s), highest sensitivity: ${worst}`,
-    scopes: entries.map((e) => ({ id: e.id, service: e.service, sensitivity: e.sensitivity, known: e.known }))
+    reason: `Authorization request detected: ${scopes.length} scope(s); highest sensitivity: ${worst}. This describes requested capability, not actual data use.`,
+    scopes: entries.map((entry) => ({
+      id: entry.id,
+      service: entry.service,
+      sensitivity: entry.sensitivity,
+      known: entry.known
+    }))
   });
 
-  // Premium account sync - never sends the raw URL, only the sanitized one.
-  syncToAccount({ type: "oauth_detected", url: sanitizedUrl });
+  // Sync only a minimal assessment summary. Never sync state, nonce, codes,
+  // tokens, code challenges, or the raw authorization URL.
+  void syncToAccount({
+    type: "oauth_detected",
+    provider: "Google",
+    redirectHost,
+    mode: state.mode,
+    scopes: entries.map(({ id, service, sensitivity, known }) => ({
+      id, service, sensitivity, known
+    }))
+  });
 }
 
 ext.tabs?.onUpdated?.addListener((tabId, changeInfo, tab) => {

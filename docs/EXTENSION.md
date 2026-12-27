@@ -6,7 +6,8 @@ The extension is the paid part of TwinTrace. The free website stays fully usable
 
 | Capability | How it works | Honest boundaries |
 | --- | --- | --- |
-| OAuth consent inspection | Content script detects `accounts.google.com/o/oauth2/*` pages and renders a banner listing every requested scope with its service, sensitivity and meaning - before you approve. | It informs only. It never blocks or modifies Google's consent flow, and it cannot verify who owns the client_id (the consent screen shows the verified app name). |
+| OAuth consent inspection | Content script detects `accounts.google.com/o/oauth2/*` pages and renders a banner listing every requested scope with its service, sensitivity and meaning - before you approve. | It cannot verify who owns the client_id (the consent screen shows the verified app name). |
+| Google Permission Firewall | In Protection mode, high/critical or unknown scopes pause the consent-page UI until the user cancels or explicitly chooses to continue once. The setting can be disabled in Rules. | This is a browser UI gate, not a guaranteed network-level block. A page update or a separate authorization route may evade it; it does not revoke previously granted access. |
 | Automatic OAuth monitoring | The service worker matches authorization navigations, classifies scopes with the bundled catalogue, sets a badge, and records an event. | Callback URLs carrying codes/tokens are stripped and never stored; the raw URL is never persisted or synced. |
 | Account sync (Premium) | With a server URL + extension key (popup → Account), detections POST to `/api/extension/events` and appear in your Security Reports. | Works fully offline without it; only sanitized URLs are transmitted; the key never leaves your browser except to your own server. |
 | Warning mode | Risky third-party requests and sensitive form submissions raise a visible warning requiring review. | A warning is a warning. It is not a block and is never reported as one. |
@@ -41,8 +42,9 @@ node scripts/test-extension.mjs
 
 The smoke test loads the unpacked extension in real headless Chromium (full `chromium` channel -
 the headless shell cannot run MV3 extensions) and verifies: service worker start, popup tabs,
-catalogue classification (`gmail.readonly` = high; `openid` = informational), OAuth inspection
-rendering, and a clean service-worker console.
+catalogue classification (`gmail.readonly` = high; `openid` = informational), OAuth inspection,
+login-provider detection, external return-URL warnings, and the synthetic consent-page protection gate.
+The gate test uses a mocked Google consent page; it is not a live Google account test.
 
 ## Privacy
 

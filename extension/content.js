@@ -170,6 +170,223 @@
 })();
 
 /* ---------------------------------------------------------------------------
+ * Google OAuth consent-page inspection and protection gate.
+ * Scope analysis is local. In Protection mode, high/critical or unknown
+ * permissions pause the consent UI until the user cancels or explicitly
+ * chooses to continue once. This is a UI gate, not a network-level guarantee.
+ * ------------------------------------------------------------------------- */
+(function inspectGoogleConsentPage() {
+  const ext = typeof browser !== "undefined" ? browser : typeof chrome !== "undefined" ? chrome : null;
+  if (!ext?.runtime?.sendMessage) return;
+
+  const OAUTH_PATHS = ["/o/oauth2/auth", "/o/oauth2/v2/auth", "/signin/oauth"];
+  let activeOverlay = null;
+  let gateActive = false;
+
+  function currentAuthUrl() {
+    try {
+      const url = new URL(window.location.href);
+      if (url.hostname !== "accounts.google.com" || !OAUTH_PATHS.includes(url.pathname)) return null;
+      return url;
+    } catch {
+      return null;
+    }
+  }
+
+  function send(message) {
+    try {
+      ext.runtime.sendMessage(message, () => void ext.runtime.lastError);
+    } catch {
+      // The extension may be reloaded while this page is open.
+    }
+  }
+
+  function record(decision, reason, entries, redirectHost) {
+    send({
+      type: "RECORD_EVENT",
+      event: {
+        source: "browser_extension_oauth_gate",
+        decision,
+        pageUrl: "accounts.google.com (authorization request)",
+        destination: redirectHost,
+        service: "Google OAuth",
+        observedParams: ["scope"],
+        reason,
+        scopes: entries.map((entry) => ({
+          id: entry.id,
+          service: entry.service,
+          sensitivity: entry.sensitivity,
+          known: entry.known
+        }))
+      }
+    });
+  }
+
+  function makeText(tag, text, className) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function removeGate() {
+    gateActive = false;
+    if (activeOverlay) activeOverlay.remove();
+    activeOverlay = null;
+  }
+
+  function holdConsentInteraction(event) {
+    if (!gateActive) return;
+    if (activeOverlay?.contains(event.target)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  document.addEventListener("click", holdConsentInteraction, true);
+  document.addEventListener("submit", holdConsentInteraction, true);
+  document.addEventListener("keydown", holdConsentInteraction, true);
+
+  function showProtectionGate(entries, redirectHost) {
+    if (activeOverlay) activeOverlay.remove();
+    gateActive = true;
+
+    const overlay = document.createElement("div");
+    overlay.id = "twintrace-oauth-gate";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-labelledby", "twintrace-oauth-gate-title");
+    overlay.tabIndex = -1;
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(12,18,32,.78);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,sans-serif;color:#182230;";
+
+    const card = document.createElement("section");
+    card.style.cssText = "width:min(620px,100%);max-height:88vh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.35);";
+
+    const badge = makeText("span", "PROTECTION MODE · AUTHORIZATION PAUSED");
+    badge.style.cssText = "display:inline-block;padding:5px 9px;border-radius:999px;background:#fff0ed;color:#a52a20;font-size:11px;font-weight:800;letter-spacing:.03em;";
+    const title = makeText("h2", "Review these Google permissions before continuing");
+    title.id = "twintrace-oauth-gate-title";
+    title.style.cssText = "font-size:21px;line-height:1.25;margin:12px 0 8px;";
+    const intro = makeText("p", "TwinTrace has paused this consent page because the request includes high-risk or unrecognized permissions. No approval action has been taken by TwinTrace.");
+    intro.style.cssText = "font-size:13px;line-height:1.5;color:#4b5563;margin:0 0 12px;";
+    const target = makeText("p", `Requested redirect destination: ${redirectHost}`);
+    target.style.cssText = "font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#586273;margin:0 0 12px;";
+    const list = document.createElement("ul");
+    list.style.cssText = "padding-left:20px;margin:8px 0 14px;";
+    for (const entry of entries) {
+      const item = document.createElement("li");
+      item.style.cssText = "margin:7px 0;font-size:13px;line-height:1.4;";
+      const level = entry.known ? entry.sensitivity.toUpperCase() : "UNKNOWN SCOPE";
+      item.textContent = `${level} · ${entry.service}: ${entry.known ? entry.summary : "TwinTrace cannot determine what this permission allows."}`;
+      list.appendChild(item);
+    }
+    const note = makeText("p", "A requested permission describes what an app could access; it does not prove the app has read or misused that data. If you continue, Google may ask you to grant the listed access.");
+    note.style.cssText = "font-size:12px;line-height:1.5;color:#586273;background:#f5f7fa;padding:10px;border-radius:9px;margin:0 0 16px;";
+
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;";
+    const cancel = document.createElement("button");
+    cancel.id = "twintrace-oauth-cancel";
+    cancel.type = "button";
+    cancel.textContent = "Cancel authorization";
+    cancel.style.cssText = "border:1px solid #cbd5e1;border-radius:999px;padding:9px 14px;background:#fff;color:#1f2937;font-weight:700;cursor:pointer;";
+    cancel.addEventListener("click", () => {
+      record("BLOCK", "User cancelled the paused Google authorization before granting this request.", entries, redirectHost);
+      removeGate();
+      window.location.assign("https://myaccount.google.com/");
+    });
+
+    const proceed = document.createElement("button");
+    proceed.id = "twintrace-oauth-continue-once";
+    proceed.type = "button";
+    proceed.textContent = "Continue once";
+    proceed.style.cssText = "border:0;border-radius:999px;padding:9px 14px;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;";
+    proceed.addEventListener("click", () => {
+      record("ALLOW", "User explicitly chose to continue once after reviewing the requested Google permissions.", entries, redirectHost);
+      removeGate();
+    });
+
+    actions.append(cancel, proceed);
+    card.append(badge, title, intro, target, list, note, actions);
+    overlay.appendChild(card);
+    activeOverlay = overlay;
+    document.documentElement.appendChild(overlay);
+    overlay.focus();
+  }
+
+  function showPermissionBanner(entries, clientId, redirectHost, mode) {
+    document.getElementById("twintrace-oauth-banner")?.remove();
+    const banner = document.createElement("aside");
+    banner.id = "twintrace-oauth-banner";
+    banner.setAttribute("aria-live", "polite");
+    banner.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:2147483646;background:#fffdf8;border-bottom:2px solid #d4c9be;font:13px system-ui,sans-serif;color:#33302e;box-shadow:0 2px 12px rgba(0,0,0,.15);";
+    const inner = document.createElement("div");
+    inner.style.cssText = "max-width:780px;margin:0 auto;padding:10px 14px;";
+    const heading = makeText("strong", "TwinTrace · Google permission check");
+    const meta = makeText("p", `Application client ID: ${clientId} · Redirect destination: ${redirectHost}`);
+    meta.style.cssText = "margin:6px 0;color:#586273;overflow-wrap:anywhere;font-size:11px;";
+    const list = document.createElement("ul");
+    list.style.cssText = "margin:6px 0;padding-left:18px;";
+    if (!entries.length) {
+      list.appendChild(makeText("li", "No Google data scopes were found in this request. This does not prove the app has no other data access."));
+    } else {
+      for (const entry of entries) {
+        const item = document.createElement("li");
+        item.style.cssText = "margin:4px 0;";
+        item.textContent = `${entry.known ? entry.sensitivity.toUpperCase() : "UNKNOWN"} · ${entry.service}: ${entry.known ? entry.summary : "Unrecognized permission; meaning not verified"}`;
+        list.appendChild(item);
+      }
+    }
+    const explanation = makeText("p", mode === "protection"
+      ? "Protection mode is active. High-risk or unknown scopes are paused for review."
+      : "This shows requested capabilities, not proof of actual data access or misuse.");
+    explanation.style.cssText = "margin:6px 0 0;color:#6b7280;font-size:11px;line-height:1.4;";
+    const dismiss = makeText("button", "Hide");
+    dismiss.type = "button";
+    dismiss.style.cssText = "float:right;border:0;background:transparent;color:#64748b;cursor:pointer;font-weight:700;";
+    dismiss.addEventListener("click", () => banner.remove());
+    inner.append(dismiss, heading, meta, list, explanation);
+    banner.appendChild(inner);
+    document.documentElement.appendChild(banner);
+  }
+
+  function inspect() {
+    const parsed = currentAuthUrl();
+    if (!parsed || typeof TWINTRACE_SCOPES === "undefined") return;
+
+    const scopeValue = parsed.searchParams.getAll("scope").join(" ");
+    const scopes = TWINTRACE_SCOPES.splitScopes(scopeValue);
+    const entries = scopes.map((scope) => TWINTRACE_SCOPES.classifyScope(scope));
+    let redirectHost = "(not specified)";
+    try {
+      const redirect = parsed.searchParams.get("redirect_uri");
+      if (redirect) redirectHost = new URL(redirect).hostname;
+    } catch {
+      redirectHost = "(invalid redirect URI)";
+    }
+    const clientId = parsed.searchParams.get("client_id") || "(not provided)";
+
+    ext.runtime.sendMessage({ type: "GET_STATE" }, (state) => {
+      void ext.runtime.lastError;
+      const mode = ["monitoring", "warning", "protection"].includes(state?.mode) ? state.mode : "warning";
+      const rules = state?.rules || {};
+      const risky = entries.some((entry) =>
+        !entry.known || entry.sensitivity === "high" || entry.sensitivity === "critical"
+      );
+      showPermissionBanner(entries, clientId, redirectHost, mode);
+
+      if (mode === "protection" && rules.blockHighRiskOAuth !== false && risky) {
+        record("WARN", "Authorization paused by TwinTrace Protection mode because high-risk or unknown scopes were requested.", entries, redirectHost);
+        showProtectionGate(entries, redirectHost);
+      } else {
+        removeGate();
+      }
+    });
+  }
+
+  inspect();
+  window.addEventListener("popstate", inspect);
+  window.addEventListener("pageshow", inspect);
+})();/* ---------------------------------------------------------------------------
  * Google OAuth consent-page inspection (Premium feature, local analysis).
  * When the browser is on a Google authorization endpoint, TwinTrace classifies
  * every requested scope with the shared catalogue and shows a banner BEFORE

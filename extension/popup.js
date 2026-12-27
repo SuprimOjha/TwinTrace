@@ -59,6 +59,14 @@ function updateModeUI(mode) {
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   });
+  const firewallState = document.getElementById("oauth-firewall-state");
+  if (firewallState) {
+    firewallState.textContent = mode === "protection"
+      ? "Active: high-risk and unknown Google OAuth permissions are paused for review."
+      : mode === "warning"
+        ? "Warning mode: risky permissions are identified, but consent is not paused."
+        : "Monitor mode: detections are recorded without pausing consent.";
+  }
 }
 
 async function hydrateExtensionState() {
@@ -71,6 +79,7 @@ async function hydrateExtensionState() {
   document.getElementById("rule-secrets").checked = rules.blockThirdPartySecrets !== false;
   document.getElementById("rule-pii").checked = rules.warnOnThirdPartyPii !== false;
   document.getElementById("rule-http").checked = rules.warnOnInsecurePassword !== false;
+  document.getElementById("rule-oauth-sensitive").checked = rules.blockHighRiskOAuth !== false;
   currentHistory = state.history || [];
   renderHistory(currentHistory);
 }
@@ -155,7 +164,28 @@ function classifyScope(scope) {
 }
 
 function detectPlatform(fullUrl) {
-  const match = (RULES.knownAuthPatterns || []).find((p) => fullUrl.includes(p.match));
+  let parsed;
+  try {
+    parsed = new URL(fullUrl);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.toLowerCase();
+  const match = (RULES.knownAuthPatterns || []).find((pattern) => {
+    const token = String(pattern.match || "").toLowerCase();
+    if (!token) return false;
+    if (token.includes("/")) {
+      const [patternHost, ...patternPath] = token.split("/");
+      const pathPart = patternPath.join("/");
+      if (patternHost) {
+        const hostMatches = host === patternHost || host.endsWith("." + patternHost);
+        return hostMatches && path.includes("/" + pathPart);
+      }
+      return path.includes(token);
+    }
+    return host === token || host.endsWith("." + token);
+  });
   return match ? match.label : null;
 }
 
@@ -170,10 +200,15 @@ function findReturnUrl(parsed) {
 
 function sameSiteOrHost(baseHost, targetUrl) {
   try {
-    const u = new URL(targetUrl);
-    return u.hostname === baseHost || u.hostname.endsWith("." + baseHost) || baseHost.endsWith("." + u.hostname);
+    const base = new URL(`https://${baseHost}`);
+    const target = new URL(targetUrl, base);
+    if (target.protocol !== "https:" && target.protocol !== "http:") return false;
+    // Be conservative: only the same host or a subdomain of the current host
+    // is treated as first-party. Parent domains and protocol-relative externals
+    // are not silently trusted.
+    return target.hostname === base.hostname || target.hostname.endsWith("." + base.hostname);
   } catch {
-    return targetUrl.startsWith("/");
+    return false;
   }
 }
 
@@ -195,7 +230,11 @@ function render(rawUrl, pageAudit = null) {
 
   const isHttps = parsed.protocol === "https:";
   const platform = detectPlatform(trimmed);
-  const scopes = [...new Set((parsed.searchParams.get("scope") || "").trim().split(/\s+/).filter(Boolean))].map(classifyScope);
+  const isGoogleOAuth = parsed.hostname === "accounts.google.com" &&
+    ["/o/oauth2/auth", "/o/oauth2/v2/auth", "/signin/oauth"].includes(parsed.pathname);
+  const scopes = isGoogleOAuth
+    ? [...new Set((parsed.searchParams.getAll("scope").join(" ") || "").trim().split(/\s+/).filter(Boolean))].map(classifyScope)
+    : [];
   const returnInfo = findReturnUrl(parsed);
   const returnMatchesSite = returnInfo ? sameSiteOrHost(parsed.hostname, returnInfo.value) : true;
 
@@ -242,10 +281,12 @@ function render(rawUrl, pageAudit = null) {
     html += `
       <div class="scope-row">
         <div>
-          <div style="font-weight:600">Standard Sign-In Page</div>
-          <div style="color:#756d69;font-size:11px">No third-party OAuth scopes requested in this URL.</div>
+          <div style="font-weight:600">${isGoogleOAuth ? "Google sign-in only" : "No Google OAuth scopes detected"}</div>
+          <div style="color:#756d69;font-size:11px">${isGoogleOAuth
+            ? "No Google data scopes were found in this authorization request."
+            : "This URL does not prove which permissions the login provider uses. Some providers use a different authorization format."}</div>
         </div>
-        <span class="badge badge-ok">Password / Direct</span>
+        <span class="badge ${isGoogleOAuth ? "badge-ok" : "badge-unknown"}">${isGoogleOAuth ? "Identity only" : "Provider not verified"}</span>
       </div>
     `;
   }
@@ -344,7 +385,8 @@ document.getElementById("save-rules").addEventListener("click", async () => {
     trustedDomains: document.getElementById("trusted-domains").value.split(",").map((s) => s.trim()).filter(Boolean),
     blockThirdPartySecrets: document.getElementById("rule-secrets").checked,
     warnOnThirdPartyPii: document.getElementById("rule-pii").checked,
-    warnOnInsecurePassword: document.getElementById("rule-http").checked
+    warnOnInsecurePassword: document.getElementById("rule-http").checked,
+    blockHighRiskOAuth: document.getElementById("rule-oauth-sensitive").checked
   };
   const res = await sendMsg({ type: "SET_RULES", rules });
   document.getElementById("rules-msg").textContent = res?.ok ? "Rules saved & DNR rules updated." : "Could not save rules.";
