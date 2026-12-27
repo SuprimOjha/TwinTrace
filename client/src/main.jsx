@@ -10,6 +10,8 @@ import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Overview from "./pages/Overview.jsx";
+import Upgrade from "./pages/Upgrade.jsx";
 import Projects from "./pages/Projects.jsx";
 import ProjectDetail from "./pages/ProjectDetail.jsx";
 import NewExperiment from "./pages/NewExperiment.jsx";
@@ -62,6 +64,7 @@ function App() {
             }
           >
             <Route index element={<Dashboard />} />
+            <Route path="google-security" element={<Overview />} />
             <Route path="projects" element={<Projects />} />
             <Route path="projects/:id" element={<ProjectDetail />} />
             <Route path="projects/:id/new-experiment" element={<NewExperiment />} />
@@ -78,6 +81,7 @@ function App() {
             <Route path="security-reports" element={<SecurityReports />} />
             <Route path="validation" element={<ValidationWorkspace />} />
             <Route path="billing" element={<Billing />} />
+            <Route path="upgrade" element={<Upgrade />} />
             <Route path="settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

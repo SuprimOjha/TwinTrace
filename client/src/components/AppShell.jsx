@@ -4,6 +4,8 @@ import OnboardingLauncher from "./onboarding/OnboardingLauncher.jsx";
 
 const NAV_ICONS = {
   dashboard: "M3 12h7V3H3v9zm0 9h7v-6H3v6zm11 0h7V10h-7v11zm0-18v5h7V3h-7z",
+  overview: "M3 3h18v18H3zM8 15l3-3 2 2 4-5",
+  upgrade: "M12 2v20M5 9l7-7 7 7",
   projects: "M3 5h6l2 2h10v12H3V5z",
   lab: "M9 3h6v5l4 10a2 2 0 0 1-2 3H7a2 2 0 0 1-2-3L9 8V3z",
   experiments: "M12 8v4l3 3M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9z",
@@ -38,6 +40,7 @@ export default function AppShell() {
 
   const crumb = {
     "/app": "Dashboard",
+    "/app/google-security": "Google Account Security",
     "/app/projects": "Projects",
     "/app/lab": "Authentication Lab",
     "/app/experiments": "Experiment history",
@@ -49,6 +52,7 @@ export default function AppShell() {
     "/app/security-reports": "Security Reports",
     "/app/validation": "Team Validation",
     "/app/billing": "Plans & Billing",
+    "/app/upgrade": "Upgrade",
     "/app/settings": "Account settings"
   }[location.pathname] ?? "TwinTrace";
 
@@ -71,6 +75,9 @@ export default function AppShell() {
           </NavLink>
           <NavLink to="/app/lab" data-tour="nav-lab" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <NavIcon path={NAV_ICONS.lab} /> Authentication Lab
+          </NavLink>
+          <NavLink to="/app/google-security" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.overview} /> Google Account Security
           </NavLink>
           <div className="nav-section">Intelligence</div>
           <NavLink to="/app/policies" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
@@ -98,6 +105,9 @@ export default function AppShell() {
           <div className="nav-section">Account</div>
           <NavLink to="/app/billing" data-tour="nav-billing" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <NavIcon path={NAV_ICONS.billing} /> Plans &amp; Billing
+          </NavLink>
+          <NavLink to="/app/upgrade" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.upgrade} /> Upgrade
           </NavLink>
           <NavLink to="/app/settings" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <NavIcon path={NAV_ICONS.settings} /> Settings
