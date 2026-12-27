@@ -1,12 +1,22 @@
 import { NavLink, Link, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../AuthContext.jsx";
+import OnboardingLauncher from "./onboarding/OnboardingLauncher.jsx";
 
 const NAV_ICONS = {
-  overview: "M3 12h7V3H3v9zm0 9h7v-6H3v6zm11 0h7V10h-7v11zm0-18v5h7V3h-7z",
-  scan: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 3a4 4 0 0 1 4 4M21 21l-5-5",
-  apps: "M4 5h7v7H4V5zm9 0h7v7h-7V5zM4 14h7v5H4v-5zm9 0h7v5h-7v-5z",
-  reports: "M6 2h9l5 5v15H6V2zM14 2v6h6M9 13h6M9 17h6",
-  upgrade: "M12 3l3 7h5l-4 5 2 7-6-4-6 4 2-7-4-5h5l3-7z",
+  dashboard: "M3 12h7V3H3v9zm0 9h7v-6H3v6zm11 0h7V10h-7v11zm0-18v5h7V3h-7z",
+  overview: "M3 3h18v18H3zM8 15l3-3 2 2 4-5",
+  upgrade: "M12 2v20M5 9l7-7 7 7",
+  projects: "M3 5h6l2 2h10v12H3V5z",
+  lab: "M9 3h6v5l4 10a2 2 0 0 1-2 3H7a2 2 0 0 1-2-3L9 8V3z",
+  experiments: "M12 8v4l3 3M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9z",
+  reports: "M6 2h9l5 5v15H6V2zM14 2v6h6",
+  guard: "M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z",
+  policies: "M4 4h16v16H4V4zm4 4h8M8 12h8M8 16h5",
+  scan: "M10 14l4-4m-7 8a5 5 0 0 1 0-7l3-3a5 5 0 0 1 7 0m-1 9 2-2a5 5 0 0 0-7-7",
+  apps: "M3 7h18M3 12h18M3 17h18",
+  security: "M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z",
+  validation: "M3 17l6-6 4 4 8-8",
+  billing: "M3 6h18v12H3V6zm0 4h18",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8-3a8 8 0 0 1-.4 2.4l2 1.6-2 3.4-2.4-1a8 8 0 0 1-2 1.2L14.8 22h-4l-.4-2.4a8 8 0 0 1-2-1.2l-2.4 1-2-3.4 2-1.6A8 8 0 0 1 4 12a8 8 0 0 1 .4-2.4l-2-1.6 2-3.4 2.4 1a8 8 0 0 1 2-1.2L9.2 2h4l.4 2.4a8 8 0 0 1 2 1.2l2.4-1 2 3.4-2 1.6A8 8 0 0 1 20 9z"
 };
 
@@ -29,12 +39,21 @@ export default function AppShell() {
   }
 
   const crumb = {
-    "/app": "Overview",
-    "/app/scan": "Scan OAuth URL",
+    "/app": "Dashboard",
+    "/app/google-security": "Google Account Security",
+    "/app/projects": "Projects",
+    "/app/lab": "Authentication Lab",
+    "/app/experiments": "Experiment history",
+    "/app/reports": "Reports",
+    "/app/guard": "Privacy Guard",
+    "/app/policies": "Privacy Policies",
+    "/app/scan": "Google OAuth Scanner",
     "/app/apps": "Connected Applications",
-    "/app/reports": "Security Reports",
-    "/app/upgrade": "Upgrade to Premium",
-    "/app/settings": "Settings"
+    "/app/security-reports": "Security Reports",
+    "/app/validation": "Team Validation",
+    "/app/billing": "Plans & Billing",
+    "/app/upgrade": "Upgrade",
+    "/app/settings": "Account settings"
   }[location.pathname] ?? "TwinTrace";
 
   return (
@@ -43,43 +62,61 @@ export default function AppShell() {
         <Link to="/app" className="sidebar-brand" style={{ textDecoration: "none" }}>
           <img src="/twintrace-logo.png" alt="TwinTrace" style={{ width: "auto", height: 36, borderRadius: 0 }} />
         </Link>
-        <nav className="nav" aria-label="Primary">
+        <nav className="nav" data-tour="sidebar-nav">
           <div className="nav-section">Workspace</div>
           <NavLink to="/app" end className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-            <NavIcon path={NAV_ICONS.overview} /> Overview
+            <NavIcon path={NAV_ICONS.dashboard} /> Dashboard
+          </NavLink>
+          <NavLink to="/app/guard" data-tour="nav-guard" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.guard} /> Privacy Guard
+          </NavLink>
+          <NavLink to="/app/projects" data-tour="nav-projects" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.projects} /> Projects
+          </NavLink>
+          <NavLink to="/app/lab" data-tour="nav-lab" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.lab} /> Authentication Lab
+          </NavLink>
+          <NavLink to="/app/google-security" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.overview} /> Google Account Security
+          </NavLink>
+          <div className="nav-section">Intelligence</div>
+          <NavLink to="/app/policies" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.policies} /> Privacy Policies
           </NavLink>
           <NavLink to="/app/scan" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-            <NavIcon path={NAV_ICONS.scan} /> Scan OAuth URL
+            <NavIcon path={NAV_ICONS.scan} /> Google OAuth Scanner
           </NavLink>
           <NavLink to="/app/apps" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <NavIcon path={NAV_ICONS.apps} /> Connected Applications
           </NavLink>
+          <NavLink to="/app/security-reports" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.security} /> Security Reports
+          </NavLink>
+          <NavLink to="/app/experiments" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.experiments} /> Experiment history
+          </NavLink>
           <NavLink to="/app/reports" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-            <NavIcon path={NAV_ICONS.reports} /> Security Reports
+            <NavIcon path={NAV_ICONS.reports} /> Reports
+          </NavLink>
+          <div className="nav-section">Team Workspace</div>
+          <NavLink to="/app/validation" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.validation} /> Startup Validation
           </NavLink>
           <div className="nav-section">Account</div>
+          <NavLink to="/app/billing" data-tour="nav-billing" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavIcon path={NAV_ICONS.billing} /> Plans &amp; Billing
+          </NavLink>
           <NavLink to="/app/upgrade" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
-            <NavIcon path={NAV_ICONS.upgrade} /> Upgrade to Premium
+            <NavIcon path={NAV_ICONS.upgrade} /> Upgrade
           </NavLink>
           <NavLink to="/app/settings" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
             <NavIcon path={NAV_ICONS.settings} /> Settings
           </NavLink>
         </nav>
-
-        <div className="sidebar-card" aria-label="TwinTrace Premium extension">
-          <div className="sidebar-card-title">Premium extension</div>
-          <p className="small muted" style={{ margin: "6px 0 10px" }}>
-            Automatic OAuth monitoring and protection while you browse.
-          </p>
-          <Link to="/app/upgrade" className="btn btn-primary btn-sm" style={{ width: "100%" }}>
-            Get the extension
-          </Link>
-        </div>
-
         <div className="sidebar-footer">
-          Know what applications can access.
+          Controlled experiments only.
           <br />
-          Understand what you share.
+          All destinations are local simulations.
         </div>
       </aside>
       <div className="main">
@@ -88,6 +125,7 @@ export default function AppShell() {
             <strong>{crumb}</strong>
           </div>
           <div className="topbar-actions">
+            <OnboardingLauncher />
             <span className="user-chip">
               <span className="avatar">{(user?.displayName || user?.email || "?").slice(0, 1).toUpperCase()}</span>
               <span>{user?.email}</span>
@@ -96,13 +134,6 @@ export default function AppShell() {
           </div>
         </header>
         <main className="content">
-          {user?.storageMode === "local" && (
-            <div className="banner banner-warn" role="status">
-              <strong>Local account mode:</strong> The TwinTrace backend is currently unavailable.
-              This account and its reports are stored only in this browser and will not sync to other devices.
-              Reconnect the backend for shared, server-backed accounts.
-            </div>
-          )}
           <Outlet />
         </main>
       </div>
