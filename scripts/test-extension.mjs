@@ -75,10 +75,63 @@ try {
   const scopeRows = await page.$$eval("#result .scope-row", (els) => els.length);
   check("OAuth URL inspection renders scope rows", scopeRows >= 2, String(scopeRows));
 
-  // 5. No uncaught errors in the service worker.
+  // 5. Login finder: recognize the known sign-in pattern and conservatively
+  // flag protocol-relative external return destinations.
+  await page.click("#load-signin");
+  await page.waitForTimeout(100);
+  const knownLoginText = await page.locator("#result").innerText();
+  check("login finder recognizes the Zendesk sign-in pattern", knownLoginText.includes("Hosted sign-in route (provider unverified)"), knownLoginText.slice(0, 180));
+
+  await page.fill("#url-input", "https://help.guard.io/auth/v3/signin?return_to=%2F%2Fevil.example%2Fcollect");
+  await page.waitForTimeout(100);
+  const openRedirectText = await page.locator("#result").innerText();
+  check("login finder flags protocol-relative external redirect", openRedirectText.includes("External redirect — review"), openRedirectText.slice(0, 220));
+
+  await page.fill("#url-input", "https://example.test/login?scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly");
+  await page.waitForTimeout(100);
+  const nonGoogleText = await page.locator("#result").innerText();
+  check("non-Google login URL is not mislabeled as Google OAuth", !nonGoogleText.includes("Google OAuth Permissions"), nonGoogleText.slice(0, 180));
+
+  // 6. Protection gate: intercept a synthetic Google consent page and verify
+  // that sensitive scopes pause consent interaction in Protection mode.
+  await worker.evaluate(async () => {
+    await chrome.storage.local.set({
+      mode: "protection",
+      rules: { blockHighRiskOAuth: true }
+    });
+  });
+
+  await context.route("https://accounts.google.com/o/oauth2/v2/auth**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><html><body><main><h1>Mock Google consent</h1><button id='fake-approve' type='button'>Allow</button></main></body></html>"
+    })
+  );
+
+  const consentPage = await context.newPage();
+  await consentPage.goto("https://accounts.google.com/o/oauth2/v2/auth?client_id=synthetic.apps.googleusercontent.com&redirect_uri=https%3A%2F%2Fexample.test%2Fcallback&response_type=code&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly");
+  await consentPage.waitForSelector("#twintrace-oauth-gate", { timeout: 5000 });
+  const underlyingClickBlocked = await consentPage.evaluate(() => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector("#fake-approve").dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  check("Protection mode pauses high-risk Google consent", underlyingClickBlocked, String(underlyingClickBlocked));
+  await consentPage.click("#twintrace-oauth-continue-once");
+  check("user can explicitly continue once after review", await consentPage.locator("#twintrace-oauth-gate").count() === 0);
+
+  const basicConsentPage = await context.newPage();
+  await basicConsentPage.goto("https://accounts.google.com/o/oauth2/v2/auth?client_id=synthetic.apps.googleusercontent.com&response_type=code&scope=openid%20email%20profile");
+  await basicConsentPage.waitForSelector("#twintrace-oauth-banner", { timeout: 5000 });
+  check("basic identity-only sign-in is not paused", await basicConsentPage.locator("#twintrace-oauth-gate").count() === 0);
+
+  // 7. No uncaught errors in the service worker.
   check("no service worker errors", workerLog.length === 0, workerLog.join(" | "));
 
   await page.close();
+  await consentPage.close();
+  await basicConsentPage.close();
 } finally {
   await context.close();
 }
