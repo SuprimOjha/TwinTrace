@@ -32,6 +32,17 @@
       </div>
 
       <section id="tab-inspect" class="tab-panel">
+        <div class="site-test">
+          <div class="site-test-heading">Live website test</div>
+          <p class="lead">Open a login page you own or are authorized to test. TwinTrace will observe browser-visible requests on that tab.</p>
+          <label class="label" for="site-test-url">Login page URL</label>
+          <input id="site-test-url" type="url" placeholder="https://your-test-site.example" autocomplete="url" />
+          <label class="consent-line"><input id="site-test-authorized" type="checkbox" /> I own this site or have permission to test it.</label>
+          <button id="open-monitor-site" class="btn btn-soft btn-full" type="button">Open site & start monitoring</button>
+          <div id="site-test-status" class="site-test-status" role="status">Use synthetic test data only. No credentials or real account details.</div>
+        </div>
+        <p class="section-divider">URL and OAuth inspection</p>
+        <p class="lead">Inspect sign-in redirects and Google OAuth permissions locally.</p>
         <p class="lead">
           Inspect sign-in pages, return redirects, and Google OAuth scopes locally. Nothing is sent off your device.
         </p>

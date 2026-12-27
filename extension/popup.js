@@ -97,21 +97,31 @@ function renderHistory(items) {
 
 function renderLiveTab(observations) {
   if (!observations?.length) {
-    liveList.innerHTML = `<div class="muted">No observed requests yet for this tab. Navigate or interact with the page.</div>`;
+    liveList.innerHTML = `<div class="muted">No requests observed for this tab yet. Reload the page or interact with its sign-in flow, then reopen Live Tab.</div>`;
     return;
   }
-  liveList.innerHTML = observations
-    .slice(0, 25)
-    .map(
-      (o) => `
+  const thirdPartyCount = observations.filter((o) => o.thirdParty).length;
+  const firstPartyCount = observations.length - thirdPartyCount;
+  const summary = `
+    <div class="live-summary">
+      <div><strong>${observations.length}</strong><span>Requests</span></div>
+      <div><strong>${thirdPartyCount}</strong><span>Cross-site</span></div>
+      <div><strong>${firstPartyCount}</strong><span>First-party</span></div>
+    </div>
+    <p class="live-disclaimer">Observed request metadata only. Field names may be visible; values, encrypted traffic contents, and server-side activity are not shown.</p>`;
+  const rows = observations.slice(0, 40).map((o) => `
     <div class="scope-row">
-      <div>
-        <div style="font-weight:600">${escapeHtml(o.destination)} <span class="badge ${o.decision === "BLOCK" ? "badge-block" : o.decision === "WARN" ? "badge-warn" : "badge-ok"}">${escapeHtml(o.decision)}</span></div>
-        <div style="color:#555;font-size:11px">${escapeHtml(o.method)} · ${escapeHtml(o.service)}${o.observedParams?.length ? " · params: " + escapeHtml(o.observedParams.join(", ")) : ""}</div>
+      <div class="live-row-main">
+        <div class="live-destination">${escapeHtml(o.destination || "unknown")}
+          <span class="badge ${o.decision === "BLOCK" ? "badge-block" : o.decision === "WARN" ? "badge-warn" : "badge-ok"}">${escapeHtml(o.decision || "ALLOW")}</span>
+          <span class="badge ${o.thirdParty ? "badge-warn" : "badge-ok"}">${o.thirdParty ? "Cross-site" : "First-party"}</span>
+        </div>
+        <div class="live-meta">${escapeHtml(o.method || "GET")} · ${escapeHtml(o.type || "request")} · ${escapeHtml(o.service || "Unknown service")}</div>
+        <div class="live-meta">${o.observedParams?.length ? "Field / parameter names: " + escapeHtml(o.observedParams.join(", ")) : "No query or body field names observed"}</div>
+        <div class="live-meta">${escapeHtml(o.url || "")}</div>
       </div>
-    </div>`
-    )
-    .join("");
+    </div>`).join("");
+  liveList.innerHTML = summary + rows;
 }
 
 function classifyScope(scope) {
@@ -355,6 +365,41 @@ document.getElementById("export-history").addEventListener("click", () => {
   a.download = "twintrace-extension-history.json";
   a.click();
   URL.revokeObjectURL(url);
+});
+
+const siteTestUrl = document.getElementById("site-test-url");
+const siteTestConsent = document.getElementById("site-test-authorized");
+const siteTestStatus = document.getElementById("site-test-status");
+
+document.getElementById("open-monitor-site").addEventListener("click", async () => {
+  const raw = siteTestUrl.value.trim();
+  if (!siteTestConsent.checked) {
+    siteTestStatus.textContent = "Confirm that you own the site or have permission before testing.";
+    siteTestStatus.className = "site-test-status status-warn";
+    return;
+  }
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    siteTestStatus.textContent = "Enter a complete website URL, including https://.";
+    siteTestStatus.className = "site-test-status status-warn";
+    return;
+  }
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  if ((target.protocol !== "https:" && !(localHost && target.protocol === "http:")) || target.username || target.password) {
+    siteTestStatus.textContent = "Use an HTTPS URL. HTTP is allowed only for localhost testing.";
+    siteTestStatus.className = "site-test-status status-warn";
+    return;
+  }
+  try {
+    await api.tabs.create({ url: target.href, active: true });
+    siteTestStatus.textContent = "Test tab opened. Use only synthetic data, complete the test flow, then open TwinTrace → Live Tab to review observed requests.";
+    siteTestStatus.className = "site-test-status status-good";
+  } catch {
+    siteTestStatus.textContent = "Could not open the test tab. Check browser permissions and try again.";
+    siteTestStatus.className = "site-test-status status-warn";
+  }
 });
 
 urlInput.addEventListener("input", () => render(urlInput.value));
