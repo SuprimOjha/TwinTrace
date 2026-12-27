@@ -31,6 +31,6 @@
     { "match": "github.com/login", "label": "GitHub OAuth" },
     { "match": "auth0.com", "label": "Auth0" },
     { "match": "okta.com", "label": "Okta SSO" },
-    { "match": "/auth/v3/signin", "label": "Zendesk / Help Center Sign-In" }
+    { "match": "/auth/v3/signin", "label": "Hosted sign-in route (provider unverified)" }
   ]
 }

@@ -40,6 +40,8 @@ npx playwright install chromium       # once
 node scripts/test-extension.mjs
 ```
 
+The login URL inspector uses known host/path patterns as hints, not identity verification; generic paths are labeled as unverified. OAuth callback destinations are distinguished from ordinary external return redirects.
+
 The smoke test loads the unpacked extension in real headless Chromium (full `chromium` channel -
 the headless shell cannot run MV3 extensions) and verifies: service worker start, popup tabs,
 catalogue classification (`gmail.readonly` = high; `openid` = informational), OAuth inspection,

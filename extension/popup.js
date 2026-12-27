@@ -256,7 +256,7 @@ function render(rawUrl, pageAudit = null) {
         <span>${escapeHtml(returnInfo.value)}</span>
         <div style="margin-top:4px">
           <span class="badge ${returnMatchesSite ? "badge-ok" : "badge-warn"}">
-            ${returnMatchesSite ? "Same website" : "External redirect — review"}
+            ${isGoogleOAuth && returnInfo.key === "redirect_uri" ? "OAuth callback destination" : returnMatchesSite ? "Same website" : "External redirect — review"}
           </span>
         </div>
       </div>

@@ -80,7 +80,7 @@ try {
   await page.click("#load-signin");
   await page.waitForTimeout(100);
   const knownLoginText = await page.locator("#result").innerText();
-  check("login finder recognizes the Zendesk sign-in pattern", knownLoginText.includes("Zendesk / Help Center Sign-In"), knownLoginText.slice(0, 180));
+  check("login finder recognizes the Zendesk sign-in pattern", knownLoginText.includes("Hosted sign-in route (provider unverified)"), knownLoginText.slice(0, 180));
 
   await page.fill("#url-input", "https://help.guard.io/auth/v3/signin?return_to=%2F%2Fevil.example%2Fcollect");
   await page.waitForTimeout(100);
