@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TwinTrace Demo — Receiver</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f3f6fb}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}
+    main{width:min(100%,520px);background:white;border:1px solid #e2e8f0;border-radius:20px;padding:30px;box-shadow:0 18px 60px #15264a12}
+    .tag{font-size:11px;font-weight:800;letter-spacing:.13em;color:#2563eb}h1{font-size:26px;margin:12px 0 8px}
+    p{font-size:14px;line-height:1.6;color:#64748b}.panel{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-top:18px}
+    code{font-family:ui-monospace,monospace;color:#0f172a}.safe{color:#166534;font-weight:700}.warning{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px;color:#9a3412;font-size:13px;line-height:1.5}
+  </style>
+</head>
+<body>
+<main>
+  <div class="tag">TWINTRACE CONTROLLED DEMO</div>
+  <h1>Receiver site is ready</h1>
+  <p>This is the second website in TwinTrace's cross-site form demonstration.</p>
+  <div class="panel">
+    <strong>How to run the demo</strong>
+    <p>Open the source site's Netlify domain in a browser with the TwinTrace extension installed. Enter this receiver site's domain on the source page, then submit the fixed demo form.</p>
+  </div>
+  <div class="warning">This receiver accepts only the hard-coded synthetic canary <code>demo.user@example.test</code>. It rejects other values and does not store submissions.</div>
+  <p class="safe">No real login, password, or personal information is collected.</p>
+</main>
+</body>
+</html>

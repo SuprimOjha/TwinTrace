@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>TwinTrace Demo — Source Login</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f3f6fb}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}
+    main{width:min(100%,480px);background:white;border:1px solid #e2e8f0;border-radius:20px;padding:30px;box-shadow:0 18px 60px #15264a12}
+    .tag{font-size:11px;font-weight:800;letter-spacing:.13em;color:#2563eb}.notice{background:#eff6ff;border:1px solid #bfdbfe;padding:12px;border-radius:12px;font-size:13px;line-height:1.5}
+    h1{font-size:27px;margin:12px 0 8px}.muted{color:#64748b;font-size:14px;line-height:1.55}
+    label{display:block;font-size:13px;font-weight:650;margin:17px 0 7px}
+    input{width:100%;padding:12px 13px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;background:#f8fafc}
+    button{width:100%;margin-top:20px;padding:13px;border:0;border-radius:11px;background:#1d4ed8;color:white;font-weight:750;font-size:14px;cursor:pointer}
+    button:disabled{opacity:.5;cursor:not-allowed}.small{font-size:12px;color:#64748b;margin-top:15px}
+    .status{margin-top:14px;min-height:20px;font-size:13px;color:#334155}
+  </style>
+</head>
+<body>
+<main>
+  <div class="tag">TWINTRACE CONTROLLED DEMO</div>
+  <h1>Sign in to Demo Portal</h1>
+  <p class="muted">This page demonstrates how a browser extension can warn when a form containing an email field is directed to a different website.</p>
+  <div class="notice"><strong>Safety:</strong> This form uses one fixed synthetic canary address. It does not accept or transmit anything you type. Never enter real credentials or personal information.</div>
+
+  <form id="demo-form" method="POST" target="_blank" action="">
+    <label for="email">Demo email address</label>
+    <input id="email" name="email" type="email" value="demo.user@example.test" readonly>
+    <input type="hidden" name="data_type" value="email">
+    <input type="hidden" name="demo" value="true">
+
+    <label for="receiver">Second Netlify site's domain</label>
+    <input id="receiver" type="url" inputmode="url" placeholder="https://your-receiver-site.netlify.app" required>
+    <p class="small">Enter only the receiver site's HTTPS .netlify.app origin. The sample payload is fixed and contains no real account data.</p>
+    <button id="send" type="submit" disabled>Continue with demo sign-in</button>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+  </form>
+</main>
+<script>
+(() => {
+  const form = document.getElementById("demo-form");
+  const receiver = document.getElementById("receiver");
+  const button = document.getElementById("send");
+  const status = document.getElementById("status");
+
+  function updateAction() {
+    try {
+      const url = new URL(receiver.value.trim());
+      const valid = url.protocol === "https:" &&
+        url.hostname.endsWith(".netlify.app") &&
+        url.hostname !== "netlify.app" &&
+        !url.username && !url.password;
+      if (!valid) throw new Error("Use an HTTPS .netlify.app domain.");
+      form.action = url.origin + "/.netlify/functions/collect";
+      button.disabled = false;
+      status.textContent = "Ready. TwinTrace can inspect the cross-site form destination.";
+    } catch {
+      form.action = "";
+      button.disabled = true;
+      status.textContent = receiver.value.trim() ? "Enter a valid HTTPS .netlify.app domain." : "";
+    }
+  }
+
+  receiver.addEventListener("input", updateAction);
+  form.addEventListener("submit", (event) => {
+    updateAction();
+    if (button.disabled || !form.action) {
+      event.preventDefault();
+      status.textContent = "The receiver domain is not valid.";
+    } else {
+      status.textContent = "If TwinTrace is installed, review its warning before continuing.";
+    }
+  });
+})();
+</script>
+</body>
+</html>
