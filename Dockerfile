@@ -2,6 +2,9 @@
 # The frontend is a separate static deployment (see netlify.toml).
 FROM node:22-alpine
 
+# Use Alpine's packaged Chromium for PDF report rendering.
+RUN apk add --no-cache chromium
+
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
@@ -12,7 +15,8 @@ COPY server ./server
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=4000
+    PORT=4000 \
+    CHROMIUM_PATH=/usr/bin/chromium
 
 EXPOSE 4000
 
