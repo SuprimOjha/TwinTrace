@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>TwinTrace Demo — Browser Traffic Lab</title>
+    <link rel="stylesheet" href="/extension-demo/demo.css">
+    <script src="/extension-demo/demo.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/extension-demo/" aria-label="TwinTrace Demo home">
+        <span class="brand-mark">TT</span>
+        <span><strong>TwinTrace</strong><small>Browser Traffic Lab</small></span>
+      </a>
+      <div class="topbar-status"><span class="pulse"></span> LOCAL TEST ENVIRONMENT</div>
+    </header>
+
+    <main class="shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">CONTROLLED EXTENSION DEMONSTRATION</p>
+          <h1>See what the browser can observe.</h1>
+          <p class="hero-copy">Trigger transparent, synthetic network scenarios and compare the expected classification with TwinTrace’s Live Tab observations.</p>
+        </div>
+        <div class="simulated-badge"><span>●</span> SIMULATED TRAFFIC ONLY</div>
+      </section>
+
+      <section class="notice" aria-label="Safety and limitations">
+        <span class="notice-icon">i</span>
+        <p><strong>Local-only test.</strong> The controlled endpoints run on this TwinTrace server; no account, credentials, or real user data are used or retained. General request bodies are not stored. For the three exact local canary routes only, the extension transiently checks the fixed synthetic marker and stores minimal match evidence. The extension verdict is shown separately from the receiver acknowledgement.</p>
+      </section>
+
+      <section class="section-heading">
+        <div><p class="eyebrow">TEST SCENARIOS</p><h2>Run a request</h2></div>
+        <button id="reset-demo" class="button button-quiet" type="button">Reset demo log</button>
+      </section>
+
+      <section class="scenario-grid" aria-label="Traffic test scenarios">
+        <article class="scenario-card">
+          <div class="card-top"><span class="scenario-icon green">↗</span><span class="expected green-text">EXPECTED · GREEN</span></div>
+          <h3>First-party resource</h3>
+          <p>Load a small local fixture asset from this demo website. The page also requests it once automatically.</p>
+          <div class="endpoint">/extension-demo/assets/first-party.txt</div>
+          <button class="button button-outline" type="button" data-run="first-party">Run Test</button>
+        </article>
+
+        <article class="scenario-card">
+          <div class="card-top"><span class="scenario-icon yellow">◇</span><span class="expected yellow-text">EXPECTED · YELLOW*</span></div>
+          <h3>Essential external resource</h3>
+          <p>Fetch a controlled mock authentication/CDN resource on a second loopback hostname.</p>
+          <div class="endpoint">127.0.0.1 · /demo-traffic/auth-cdn</div>
+          <button class="button button-outline" type="button" data-run="essential">Run Test</button>
+        </article>
+
+        <article class="scenario-card">
+          <div class="card-top"><span class="scenario-icon yellow">⌁</span><span class="expected yellow-text">EXPECTED · YELLOW*</span></div>
+          <h3>Tracking simulation</h3>
+          <p>Send one labelled synthetic tracking identifier to a local analytics mock—never to an analytics provider.</p>
+          <div class="endpoint">127.0.0.1 · /demo-traffic/analytics</div>
+          <button class="button button-outline" type="button" data-run="analytics">Run Test</button>
+        </article>
+
+        <article class="scenario-card canary-card">
+          <div class="card-top"><span class="scenario-icon blue">⌁</span><span class="expected yellow-text">EXPECTED · YELLOW*</span></div>
+          <h3>Canary payload test</h3>
+          <p>POST the fixed marker to the controlled local receiver. TwinTrace can observe the request and field name; its privacy design hides the marker value.</p>
+          <div class="canary-value">TWINTRACE_CANARY_DEMO_2026</div>
+          <button class="button button-primary" type="button" data-run="canary">Send Canary Test</button>
+        </article>
+
+        <article class="scenario-card">
+          <div class="card-top"><span class="scenario-icon yellow">◷</span><span class="expected yellow-text">EXPECTED · YELLOW*</span></div>
+          <h3>Idle tracking simulation</h3>
+          <p>Manually trigger one clearly labelled idle-event beacon. No background or hidden tracking runs.</p>
+          <div class="endpoint">127.0.0.1 · /demo-traffic/idle</div>
+          <button class="button button-outline" type="button" data-run="idle">Run Idle Tracking Test</button>
+        </article>
+      </section>
+
+      <section class="canary-testing" aria-labelledby="canary-heading">
+        <div class="activity-heading">
+          <div><p class="eyebrow">CONTROLLED LOCAL PAYLOAD INSPECTION</p><h2 id="canary-heading">Canary Testing</h2></div>
+          <span class="count-pill">EXTENSION EVIDENCE</span>
+        </div>
+        <p class="canary-intro">Each button sends one synthetic representation to this server’s loopback receiver. Expected: DETECTED only when TwinTrace observes an exact known value; missing body visibility is INCONCLUSIVE, never safe.</p>
+        <div class="canary-actions">
+          <button class="button button-primary" type="button" data-canary-method="plain-text">Send Plain-text Canary</button>
+          <button class="button button-primary" type="button" data-canary-method="base64">Send Base64 Canary</button>
+          <button class="button button-primary" type="button" data-canary-method="sha256">Send Known SHA-256 Canary</button>
+        </div>
+        <div id="canary-evidence" class="canary-evidence" aria-live="polite">
+          <p class="evidence-empty">No canary request inspected yet. Load the unpacked TwinTrace extension and run a test.</p>
+        </div>
+        <p class="canary-limit">This verifies only browser-visible request-body data for the fixed local demo routes. It is not a network firewall and does not prove malicious intent or detect all data transfer.</p>
+      </section>
+
+      <p class="classification-note"><strong>*Classification note:</strong> TwinTrace currently treats a different loopback hostname as an unknown third party. In Warning mode, its existing rules show a warning (yellow); these requests are not guaranteed to be blocked or specifically identified as analytics. The page’s expected label is not a claim about the extension’s actual result.</p>
+
+      <section class="activity-panel">
+        <div class="activity-heading">
+          <div><p class="eyebrow">IN-MEMORY PAGE LOG</p><h2>Request activity</h2></div>
+          <span id="activity-count" class="count-pill">0 EVENTS</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Time</th><th>Scenario</th><th>Expected result</th><th>Observed result</th><th>TwinTrace verdict</th></tr></thead>
+            <tbody id="activity-rows">
+              <tr class="empty-row"><td colspan="5">No tests run yet. Start a scenario above or check the automatic first-party resource request.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>Controlled local fixture · Synthetic data only</span>
+        <span>Extension verdicts are verified in the TwinTrace popup → Live Tab</span>
+      </footer>
+    </main>
+  </body>
+</html>

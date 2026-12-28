@@ -90,6 +90,27 @@ test("parser: identifies non-Google and unknown endpoints", () => {
   assert.equal(unknown.result.provider.provider, "Unknown");
 });
 
+test("parser: does not mislabel unrelated Google-login text or lookalike hosts", () => {
+  for (const url of [
+    "https://example.test/google-login?scope=gmail",
+    "https://google-login.example.test/signin/oauth",
+    "https://accounts.google.evil.test/o/oauth2/v2/auth?client_id=x",
+  ]) {
+    const { result } = parseAuthUrl(url);
+    assert.notEqual(result.provider.isGoogle, true, url);
+  }
+});
+
+test("parser: URL-encoded scopes and multiple scope values decode correctly", () => {
+  const { result } = parseAuthUrl(
+    "https://accounts.google.com/o/oauth2/v2/auth?client_id=c&response_type=code&scope=openid%20email&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly"
+  );
+  assert.deepEqual(
+    result.params.scopes.map((scope) => scope.id),
+    ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"]
+  );
+});
+
 test("parser: detects callback URLs carrying codes or tokens", () => {
   const cb = "https://app.example.test/callback?state=xyz&code=4%2F0AXXX&scope=email";
   const { result } = parseAuthUrl(cb);

@@ -92,6 +92,41 @@ export default function SecurityReports() {
                   <div className="small">{scan.summary}</div>
                   {expanded === scan.id ? (
                     <div style={{ marginTop: 10 }}>
+                      {scan.eventId || scan.clientId ? (
+                        <div className="finding-card" style={{ marginBottom: 8 }}>
+                          <div className="small"><strong>OAuth evidence</strong></div>
+                          {scan.eventId ? <div className="small mono">Event ID: {scan.eventId}</div> : null}
+                          {scan.clientId ? <div className="small mono">Client ID: {scan.clientId}</div> : null}
+                          {scan.redirectHost ? <div className="small">Redirect hostname: {scan.redirectHost}</div> : null}
+                          {scan.responseType ? <div className="small">Response type: {scan.responseType}</div> : null}
+                          <div className="small">Protection mode: {scan.protectionMode ?? "unknown"}</div>
+                          <div className="small">
+                            Status: {scan.interactionStatus ?? "detected"} · Paused: {scan.paused ? "yes" : "no"}
+                          </div>
+                          {scan.userDecision ? <div className="small">User decision: {scan.userDecision}</div> : null}
+                          {scan.detectionExplanation ? <div className="small muted">{scan.detectionExplanation}</div> : null}
+                        </div>
+                      ) : null}
+                      {scan.scopes?.length ? (
+                        <div>
+                          <h3 className="small">Requested permissions</h3>
+                          {scan.scopes.map((scope) => (
+                            <div key={scope.id} className="finding-card">
+                              <div className="finding-head">
+                                <LevelBadge level={scope.sensitivity === "critical" ? "Critical" : scope.sensitivity === "high" ? "High" : scope.sensitivity === "medium" ? "Medium" : scope.sensitivity === "low" ? "Low" : "Informational"} />
+                                <strong>{scope.service || "Unknown service"}</strong>
+                              </div>
+                              <div className="mono small">{scope.id}</div>
+                              <div className="small">{scope.summary || scope.detail || "Unrecognized permission"}</div>
+                              {scope.necessaryForPurpose !== null && scope.necessaryForPurpose !== undefined ? (
+                                <div className="small muted">Necessary for declared purpose: {String(scope.necessaryForPurpose)}</div>
+                              ) : (
+                                <div className="small muted">Necessary for declared purpose: not established from the authorization request.</div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                       <h3 className="small">Findings</h3>
                       {scan.findings.length === 0 ? (
                         <p className="small muted">No findings recorded.</p>

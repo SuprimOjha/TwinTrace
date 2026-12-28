@@ -12,11 +12,12 @@ import { splitScopes, classifyScope } from "./scopes.js";
 
 export const ENGINE_VERSION = "1.0.0";
 
-/** Google authorization endpoints (verified list, from Google's OAuth docs). */
+/** Google authorization endpoints. A host/path match is required; merely
+ * containing "google" or "login" on another domain is never OAuth evidence. */
 const GOOGLE_AUTH_ENDPOINTS = [
-  "accounts.google.com/o/oauth2/auth",
-  "accounts.google.com/o/oauth2/v2/auth",
-  "accounts.google.com/signin/oauth",
+  "/o/oauth2/auth",
+  "/o/oauth2/v2/auth",
+  "/signin/oauth",
 ];
 
 /** Other providers we can recognize (analysis scope is limited for these). */
@@ -79,13 +80,10 @@ export function sanitizeUrl(rawUrl) {
 function detectProvider(hostname, pathname) {
   const host = hostname.toLowerCase();
   const path = pathname.toLowerCase();
-  for (const endpoint of GOOGLE_AUTH_ENDPOINTS) {
-    const [hostPart, ...pathParts] = endpoint.split("/");
-    if (host === hostPart && path === "/" + pathParts.join("/")) {
+  if (host === "accounts.google.com") {
+    if (GOOGLE_AUTH_ENDPOINTS.includes(path)) {
       return { provider: "Google", isGoogle: true, endpointKnown: true };
     }
-  }
-  if (host.endsWith("accounts.google.com") || host === "accounts.google.com") {
     return { provider: "Google", isGoogle: true, endpointKnown: false };
   }
   for (const p of KNOWN_PROVIDERS) {
@@ -129,7 +127,7 @@ export function parseAuthUrl(rawUrl) {
   const callbackParams = [...q.keys()].filter((k) => SENSITIVE_PARAM_NAMES.has(k.toLowerCase()));
   const hasTokenFragment = /access_token|id_token=/i.test(parsed.hash || "");
 
-  const rawScopes = splitScopes(q.get("scope"));
+  const rawScopes = splitScopes(q.getAll("scope").join(" "));
   const scopes = rawScopes.map(classifyScope);
 
   const codeChallenge = q.get("code_challenge");

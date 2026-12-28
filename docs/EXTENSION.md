@@ -13,6 +13,7 @@ The extension is the paid part of TwinTrace. The free website stays fully usable
 | Warning mode | Risky third-party requests and sensitive form submissions raise a visible warning requiring review. | A warning is a warning. It is not a block and is never reported as one. |
 | Protection mode | Your blocked domains are enforced with `declarativeNetRequest` rules; the bundled tracker ruleset activates. | Only requests actually prevented by DNR are reported as BLOCK. Unknown or encrypted payloads are labeled unknown, never "safe". |
 | Form guard | Before submission, field **names** (never values) are inspected; third-party secret submissions are gated per mode. | Field names are a heuristic - the extension cannot read what it does not store, by design. |
+| Login Safety report | On a page with a password form outside the Trusted list, Live Tab records form metadata and whether it was served/submitted over HTTPS. A correlated Google OAuth return gets a local report with requested scopes and observed sensitive request metadata. | Verdicts are `UNSAFE`, `SAFER`, or `INCONCLUSIVE`, not proof a site is malicious or safe. Main-world fetch/XHR/beacon and storage hooks are best-effort, page-controlled metadata only; values are never inspected. `SAFER` means no high-risk signal was observed, not that no data was sent. |
 
 ## Install (development)
 
@@ -46,11 +47,23 @@ The smoke test loads the unpacked extension in real headless Chromium (full `chr
 the headless shell cannot run MV3 extensions) and verifies: service worker start, popup tabs,
 catalogue classification (`gmail.readonly` = high; `openid` = informational), OAuth inspection,
 login-provider detection, external return-URL warnings, and the synthetic consent-page protection gate.
-The gate test uses a mocked Google consent page; it is not a live Google account test.
+The gate test uses a mocked Google consent page; it is not a live Google account test. It also serves
+a controlled login form and OAuth callback on loopback, verifies browser-observed requests and
+metadata-only Login Safety evidence, and checks that the Live Tab renders the same persisted report.
+No real account, credentials, or external OAuth request is used.
+
+Login Safety is scoped to the active tab and kept in `chrome.storage.local`. Password form reports
+record field kinds, destination host/protocol, and the user's Trusted-list status, never field values.
+The main-world monitor is enabled only for an untrusted password form or a correlated OAuth return;
+it records API/storage operation metadata and reports readiness separately. Browser-observed
+`webRequest` evidence remains distinct from unverified page-hook events. These controls cannot see
+arbitrary JavaScript activity, encrypted values, or requests outside the extension's permissions.
 
 ## Privacy
 
-- No Google passwords, no cookies, no page content. Parameter names only.
+- No passwords, form values, cookies, or page text. Login Safety stores only field kinds,
+  destination host/protocol, API method/destination/category metadata, and storage-operation/key
+  categories; page-main-world hook events are explicitly marked unverified.
 - Analysis is local; account sync is opt-in and transmits sanitized URLs only.
 - History lives in `chrome.storage.local`; clear it from the popup at any time.
 

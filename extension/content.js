@@ -130,6 +130,46 @@
         rules: cachedState.rules
       });
 
+      const passwordField = [...form.querySelectorAll("input, textarea")]
+        .some((field) => field.type === "password" || TwinTraceClassifier.classifyParamName(field.name)?.category === "Category B");
+      const untrustedLoginHost = passwordField &&
+        !TwinTraceClassifier.domainMatches(window.location.hostname, cachedState.rules.trustedDomains);
+      const target = new URL(targetUrl);
+      const fieldKinds = [...new Set([...form.querySelectorAll("input, textarea")]
+        .flatMap((field) => {
+          const parameterCategory = TwinTraceClassifier.classifyParamName(field.name)?.category;
+          const kind = field.type === "password" || parameterCategory === "Category B"
+            ? "password"
+            : field.type === "email" || /email/i.test(field.name)
+              ? "email"
+              : /user|login/i.test(field.name)
+                ? "username"
+                : null;
+          return kind ? [kind] : [];
+        }))];
+      try {
+        ext.runtime.sendMessage({
+          type: "RECORD_AUTH_ACTIVITY",
+          activity: {
+            type: "form_submit_attempt",
+            source: "extension_isolated_content_script",
+            eventId: `form-submit-${crypto.randomUUID()}`,
+            details: {
+              destinationHost: target.hostname,
+              destinationHttps: target.protocol === "https:",
+              method: form.method.toUpperCase(),
+              fieldKinds
+            }
+          }
+        });
+      } catch {
+        /* extension context may be reloaded */
+      }
+      if (untrustedLoginHost && cachedState.mode !== "monitoring" && evaluation.decision === "ALLOW") {
+        evaluation.decision = "WARN";
+        evaluation.reason = `Password form is on ${window.location.hostname}, which is not in your Trusted domains list. TwinTrace cannot verify this site's legitimacy; do not enter credentials unless you trust it.`;
+      }
+
       // Legitimate first-party HTTPS auth or ALLOW -> let submit naturally
       if (evaluation.decision === "ALLOW") return;
 
@@ -169,6 +209,145 @@
   );
 })();
 
+(function monitorUnknownLoginAndOAuthReturn() {
+  const ext = typeof browser !== "undefined" ? browser : typeof chrome !== "undefined" ? chrome : null;
+  if (!ext?.runtime?.sendMessage || typeof TwinTraceClassifier === "undefined") return;
+
+  let state = { mode: "warning", rules: TwinTraceClassifier.DEFAULT_RULES };
+  let monitorEnabled = false;
+  let loginSignalKey = "";
+
+  function isTrustedHost() {
+    return TwinTraceClassifier.domainMatches(window.location.hostname, state.rules.trustedDomains);
+  }
+
+  function send(message, callback) {
+    try {
+      ext.runtime.sendMessage(message, (response) => {
+        void ext.runtime.lastError;
+        callback?.(response || null);
+      });
+    } catch {
+      callback?.(null);
+    }
+  }
+
+  function formMetadata() {
+    const password = document.querySelector('input[type="password"],input[name*="password" i],input[name*="passwd" i]');
+    const email = document.querySelector('input[type="email"],input[name*="email" i],input[autocomplete="username"]');
+    if (!password && !email) return null;
+    let actionHost = window.location.hostname;
+    let actionHttps = window.location.protocol === "https:";
+    const form = password?.form || email?.form || document.querySelector("form");
+    if (form) {
+      try {
+        const action = new URL(form.getAttribute("action") || window.location.href, window.location.href);
+        actionHost = action.hostname;
+        actionHttps = action.protocol === "https:";
+      } catch {
+        actionHost = window.location.hostname;
+      }
+    }
+    return { hasEmail: Boolean(email), hasPassword: Boolean(password), actionHost, actionHttps };
+  }
+
+  function enableMonitor(reason) {
+    if (monitorEnabled || isTrustedHost()) return;
+    monitorEnabled = true;
+    window.postMessage({
+      source: "twintrace-extension-content",
+      type: "ENABLE_AUTH_ACTIVITY_MONITOR",
+      reason
+    }, window.location.origin);
+    send({
+      type: "RECORD_AUTH_ACTIVITY",
+      activity: {
+        type: "monitor_enabled",
+        eventId: `content-monitor-${crypto.randomUUID()}`
+      }
+    }, (response) => {
+      if (!response?.ok || !response.report) {
+        console.warn("TwinTrace could not confirm Login Safety monitor readiness.");
+      }
+    });
+  }
+
+  function inspectLoginForm() {
+    if (isTrustedHost()) return;
+    const metadata = formMetadata();
+    if (!metadata) return;
+    const signalKey = JSON.stringify(metadata);
+    if (signalKey === loginSignalKey) return;
+    loginSignalKey = signalKey;
+    send({ type: "REGISTER_LOGIN_PAGE", ...metadata }, (response) => {
+      if (response?.report) enableMonitor("unknown_login");
+      else if (!response?.ok) loginSignalKey = "";
+    });
+  }
+
+  function checkOAuthReturn() {
+    send({ type: "GET_LOGIN_MONITOR_CONTEXT" }, (response) => {
+      if (response?.ok && response.flow && response.report) {
+        enableMonitor("oauth_return");
+      }
+    });
+  }
+
+  window.addEventListener("message", (event) => {
+    const message = event.data;
+    if (
+      event.source !== window ||
+      event.origin !== window.location.origin ||
+      !monitorEnabled ||
+      message?.source !== "twintrace-page-monitor" ||
+      typeof message.type !== "string"
+    ) return;
+    send({
+      type: "RECORD_AUTH_ACTIVITY",
+      activity: { ...message, source: "page_main_world_hook_unverified" }
+    });
+  });
+
+  function syncState() {
+    send({ type: "GET_STATE" }, (response) => {
+      if (!response?.ok) return;
+      state = { mode: response.mode, rules: response.rules || TwinTraceClassifier.DEFAULT_RULES };
+      if (isTrustedHost()) {
+        monitorEnabled = false;
+        loginSignalKey = "";
+        window.postMessage({
+          source: "twintrace-extension-content",
+          type: "DISABLE_AUTH_ACTIVITY_MONITOR"
+        }, window.location.origin);
+        return;
+      }
+      inspectLoginForm();
+      checkOAuthReturn();
+    });
+  }
+
+  syncState();
+  ext.storage?.onChanged?.addListener(syncState);
+  const observer = new MutationObserver(inspectLoginForm);
+  let observingDom = false;
+  function observeDom() {
+    if (document.documentElement && !observingDom) {
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      observingDom = true;
+    }
+    inspectLoginForm();
+  }
+  if (document.documentElement) {
+    observeDom();
+  }
+  document.addEventListener("readystatechange", observeDom);
+  window.addEventListener("pageshow", () => {
+    inspectLoginForm();
+    checkOAuthReturn();
+  });
+  window.addEventListener("popstate", checkOAuthReturn);
+})();
+
 /* ---------------------------------------------------------------------------
  * Google OAuth consent-page inspection and protection gate.
  * Scope analysis is local. In Protection mode, high/critical or unknown
@@ -184,11 +363,15 @@
   let gateActive = false;
   let gatePending = false;
   let lastInspectionHref = "";
+  const continuedKeyPrefix = "twintrace-oauth-continued:";
+  let currentEventKey = "";
+  let currentEventId = "";
 
   function currentAuthUrl() {
     try {
       const url = new URL(window.location.href);
-      if (url.hostname !== "accounts.google.com" || !OAUTH_PATHS.includes(url.pathname)) return null;
+      if (url.protocol !== "https:" || url.hostname !== "accounts.google.com") return null;
+      if (!OAUTH_PATHS.includes(url.pathname)) return null;
       return url;
     } catch {
       return null;
@@ -224,6 +407,46 @@
     });
   }
 
+  function getEventKey(url) {
+    const key = [
+      url.hostname,
+      url.pathname,
+      url.searchParams.get("client_id") || "(missing)",
+      url.searchParams.get("redirect_uri") || "(missing)",
+      url.searchParams.get("response_type") || "(missing)",
+      url.searchParams.getAll("scope").join(" ")
+    ].join("|");
+    let digest = 0;
+    for (let i = 0; i < key.length; i += 1) digest = ((digest << 5) - digest + key.charCodeAt(i)) | 0;
+    return `oauth_${Math.abs(digest).toString(36)}`;
+  }
+
+  function recordAuthorizationDecision(userDecision, entries, clientId, redirectHost, responseType, mode, reason) {
+    const payload = {
+      eventId: currentEventId,
+      eventKey: currentEventKey,
+      timestamp: Date.now(),
+      provider: "Google",
+      clientId,
+      redirectHost,
+      responseType,
+      mode,
+      paused: true,
+      userDecision,
+      destinationExternal: !["accounts.google.com", "localhost", "127.0.0.1"].includes(redirectHost),
+      detectionExplanation: reason,
+      scopes: entries.map((entry) => ({
+        id: entry.id,
+        known: entry.known,
+        service: entry.service,
+        sensitivity: entry.sensitivity,
+        summary: entry.summary,
+        detail: entry.detail
+      }))
+    };
+    send({ type: "OAUTH_AUTHORIZATION_DECISION", event: payload });
+  }
+
   function makeText(tag, text) {
     const node = document.createElement(tag);
     node.textContent = text;
@@ -246,7 +469,7 @@
   document.addEventListener("submit", holdConsentInteraction, true);
   document.addEventListener("keydown", holdConsentInteraction, true);
 
-  function showProtectionGate(entries, redirectHost) {
+  function showProtectionGate(entries, clientId, redirectHost, responseType, mode) {
     if (activeOverlay) activeOverlay.remove();
     gateActive = true;
 
@@ -270,6 +493,8 @@
     intro.style.cssText = "font-size:13px;line-height:1.5;color:#4b5563;margin:0 0 12px;";
     const target = makeText("p", `Requested redirect destination: ${redirectHost}`);
     target.style.cssText = "font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#586273;margin:0 0 12px;";
+    const application = makeText("p", `Requesting application / client ID: ${clientId}`);
+    application.style.cssText = "font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#586273;margin:0 0 8px;";
     const list = document.createElement("ul");
     list.style.cssText = "padding-left:20px;margin:8px 0 14px;";
     for (const entry of entries) {
@@ -290,6 +515,8 @@
     cancel.style.cssText = "border:1px solid #cbd5e1;border-radius:999px;padding:9px 14px;background:#fff;color:#1f2937;font-weight:700;cursor:pointer;";
     cancel.addEventListener("click", () => {
       record("BLOCK", "User cancelled the paused Google authorization before granting this request.", entries, redirectHost);
+      recordAuthorizationDecision("cancelled", entries, clientId, redirectHost, responseType, mode, "User cancelled the paused Google OAuth authorization.");
+      try { sessionStorage.setItem(`${continuedKeyPrefix}${currentEventKey}`, "cancelled"); } catch {}
       removeGate();
       window.location.assign("https://myaccount.google.com/");
     });
@@ -300,11 +527,13 @@
     proceed.style.cssText = "border:0;border-radius:999px;padding:9px 14px;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;";
     proceed.addEventListener("click", () => {
       record("ALLOW", "User explicitly chose to continue once after reviewing the requested Google permissions.", entries, redirectHost);
+      recordAuthorizationDecision("continued_once", entries, clientId, redirectHost, responseType, mode, "User explicitly chose to continue once after reviewing the requested Google permissions.");
+      try { sessionStorage.setItem(`${continuedKeyPrefix}${currentEventKey}`, "continued_once"); } catch {}
       removeGate();
     });
 
     actions.append(cancel, proceed);
-    card.append(badge, title, intro, target, list, note, actions);
+    card.append(badge, title, intro, application, target, list, note, actions);
     overlay.appendChild(card);
     activeOverlay = overlay;
     document.documentElement.appendChild(overlay);
@@ -372,6 +601,9 @@
       redirectHost = "(invalid redirect URI)";
     }
     const clientId = parsed.searchParams.get("client_id") || "(not provided)";
+    const responseType = parsed.searchParams.get("response_type") || "(not provided)";
+    currentEventKey = getEventKey(parsed);
+    currentEventId = `evt_${currentEventKey}`;
 
     ext.runtime.sendMessage({ type: "GET_STATE" }, (state) => {
       clearTimeout(pendingFallback);
@@ -385,8 +617,16 @@
       showPermissionBanner(entries, clientId, redirectHost, mode);
 
       if (mode === "protection" && rules.blockHighRiskOAuth !== false && risky) {
-        record("WARN", "Authorization paused by TwinTrace Protection mode because high-risk or unknown scopes were requested.", entries, redirectHost);
-        showProtectionGate(entries, redirectHost);
+        let priorDecision = null;
+        try { priorDecision = sessionStorage.getItem(`${continuedKeyPrefix}${currentEventKey}`); } catch {}
+        if (priorDecision === "continued_once" || priorDecision === "cancelled") {
+          removeGate();
+          record("ALLOW", `Previous local ${priorDecision} decision preserved for this authorization instance; protection remains enabled.`, entries, redirectHost);
+        } else {
+          record("WARN", "Authorization paused by TwinTrace Protection mode because high-risk or unknown scopes were requested.", entries, redirectHost);
+          recordAuthorizationDecision("detected", entries, clientId, redirectHost, responseType, mode, "Authorization paused by TwinTrace Protection mode for high-risk or unknown scopes.");
+          showProtectionGate(entries, clientId, redirectHost, responseType, mode);
+        }
       } else {
         removeGate();
       }
@@ -396,4 +636,38 @@
   inspect();
   window.addEventListener("popstate", inspect);
   window.addEventListener("pageshow", inspect);
+})();
+
+(function bridgeLocalCanaryEvidence() {
+  const ext = typeof browser !== "undefined" ? browser : typeof chrome !== "undefined" ? chrome : null;
+  if (!ext?.runtime?.sendMessage) return;
+
+  function isDemoPage() {
+    return window.location.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+      window.location.pathname.startsWith("/extension-demo/");
+  }
+
+  window.addEventListener("message", (event) => {
+    const message = event.data;
+    if (
+      event.source !== window ||
+      event.origin !== window.location.origin ||
+      !isDemoPage() ||
+      message?.source !== "twintrace-demo-page" ||
+      message?.type !== "GET_CANARY_EVIDENCE" ||
+      typeof message.eventId !== "string" ||
+      !/^[A-Za-z0-9-]{1,80}$/.test(message.eventId)
+    ) return;
+
+    ext.runtime.sendMessage({ type: "GET_CANARY_EVIDENCE", eventId: message.eventId }, (response) => {
+      if (ext.runtime.lastError || !response?.ok) return;
+      window.postMessage({
+        source: "twintrace-extension",
+        type: "CANARY_EVIDENCE",
+        eventId: message.eventId,
+        evidence: response.evidence
+      }, window.location.origin);
+    });
+  });
 })();
