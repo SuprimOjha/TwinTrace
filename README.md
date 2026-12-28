@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/twintrace-logo.png" alt="TwinTrace logo" width="360">
+<img src="assets/twintrace-logo-white.png" alt="TwinTrace white logo" width="360">
 
 # TwinTrace
 
