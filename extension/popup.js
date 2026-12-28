@@ -104,21 +104,24 @@ function renderHistory(items) {
     .join("");
 }
 
-function renderLiveTab(observations) {
-  if (!observations?.length) {
+function renderLiveTab(observations, canaryEvidence = [], authReports = []) {
+  if (!observations?.length && !canaryEvidence?.length && !authReports?.length) {
     liveList.innerHTML = `<div class="muted">No requests observed for this tab yet. Reload the page or interact with its sign-in flow, then reopen Live Tab.</div>`;
     return;
   }
-  const thirdPartyCount = observations.filter((o) => o.thirdParty).length;
-  const firstPartyCount = observations.length - thirdPartyCount;
+  const requests = observations || [];
+  const evidenceItems = canaryEvidence || [];
+  const reports = authReports || [];
+  const thirdPartyCount = requests.filter((o) => o.thirdParty).length;
+  const firstPartyCount = requests.length - thirdPartyCount;
   const summary = `
     <div class="live-summary">
-      <div><strong>${observations.length}</strong><span>Requests</span></div>
+      <div><strong>${requests.length}</strong><span>Requests</span></div>
       <div><strong>${thirdPartyCount}</strong><span>Cross-site</span></div>
       <div><strong>${firstPartyCount}</strong><span>First-party</span></div>
     </div>
-    <p class="live-disclaimer">Observed request metadata only. Field names may be visible; values, encrypted traffic contents, and server-side activity are not shown.</p>`;
-  const rows = observations.slice(0, 40).map((o) => `
+    <p class="live-disclaimer">General request values are not stored. Only the three exact local demo routes are inspected for the fixed synthetic canary; no raw body is retained.</p>`;
+  const rows = requests.slice(0, 40).map((o) => `
     <div class="scope-row">
       <div class="live-row-main">
         <div class="live-destination">${escapeHtml(o.destination || "unknown")}
@@ -130,7 +133,66 @@ function renderLiveTab(observations) {
         <div class="live-meta">${escapeHtml(o.url || "")}</div>
       </div>
     </div>`).join("");
-  liveList.innerHTML = summary + rows;
+  const evidence = evidenceItems.slice(0, 10).map((item) => `
+    <div class="scope-row">
+      <div class="live-row-main">
+        <div class="live-destination">Canary ${escapeHtml(item.status || "INCONCLUSIVE")}
+          <span class="badge ${item.status === "DETECTED" ? "badge-ok" : item.status === "NOT DETECTED" ? "badge-warn" : "badge-unknown"}">${escapeHtml(item.method || "No verified match")}</span>
+        </div>
+        <div class="live-meta">${escapeHtml(item.destinationHostname || "unknown")} · ${escapeHtml(item.requestMethod || "POST")} · ${escapeHtml(item.timestamp || "")}</div>
+        <div class="live-meta">Evidence source: ${escapeHtml(item.evidenceSource || "webRequest requestBody")}; ${item.verified === true ? "verified exact match" : item.verified === false ? "inspected; no exact match" : "body visibility inconclusive"}</div>
+        <div class="live-meta">${escapeHtml(item.matchingValue || item.inconclusiveReason || item.detectionExplanation || "")}</div>
+      </div>
+    </div>`).join("");
+  const authCards = reports.slice(0, 10).map((report) => {
+    const verdictClass = report.verdict === "UNSAFE" ? "badge-block" : "badge-unknown";
+    const findings = (report.findings || []).map((finding) =>
+      `<li>${escapeHtml(finding)}</li>`
+    ).join("");
+    const activities = (report.evidence || []).slice(0, 20).map((item) => {
+      let description = item.type.replace(/_/g, " ");
+      if (item.type === "network") {
+        description = `${item.kind || "network"} ${item.method || ""} to ${item.destinationHost || "unknown host"}${item.categories?.length ? ` · ${item.categories.join(", ")} field names` : ""}`;
+      } else if (item.type === "web_request") {
+        description = `Browser-observed ${item.method || "request"} to ${item.destinationHost || "unknown host"} · ${item.categories?.join(", ") || "sensitive"} field names`;
+      } else if (item.type === "storage_activity") {
+        description = `${item.area || "storage"} ${item.operation || "change"} · ${item.keyClass || "key"} (value not inspected)`;
+      } else if (item.type === "form_submit_attempt") {
+        description = `Form submit attempt to ${item.destinationHost || "unknown host"} · ${item.fieldKinds?.join(", ") || "no credential fields identified"}`;
+      } else if (item.type === "credential_field_interaction") {
+        description = `Interaction with ${item.fieldKinds?.join(", ") || "credential"} field (value not inspected)`;
+      } else if (item.type === "oauth_redirect_observed") {
+        description = `Redirect after Google authorization was observed; approval is not inferred`;
+      }
+      const source = item.source === "browser_webRequest"
+        ? "MV3 browser request observation"
+        : item.source === "page_main_world_hook_unverified"
+          ? "Page API hook (best effort; page-controlled)"
+          : item.source === "browser_tab_navigation"
+            ? "Browser tab navigation"
+            : "Extension content script";
+      return `<li><strong>${escapeHtml(description)}</strong><small>${escapeHtml(source)} · ${new Date(item.timestamp || report.updatedAt).toLocaleTimeString()}</small></li>`;
+    }).join("");
+    const scopes = (report.scopes || []).map((scope) =>
+      `${scope.sensitivity || "unknown"}: ${scope.service || scope.id}`
+    ).join("; ");
+    return `
+      <div class="auth-report">
+        <div class="auth-report-title">${escapeHtml(report.kind === "oauth_return" ? "After Google sign-in" : "Untrusted login form")}
+          <span class="badge ${verdictClass}">${escapeHtml(report.verdict || "INCONCLUSIVE")}</span>
+        </div>
+        <div class="live-meta">Site: ${escapeHtml(report.host || "unknown")} · ${report.https ? "HTTPS" : "HTTP"} · ${report.monitorReady ? "best-effort client monitor enabled" : "monitor status unavailable"}</div>
+        ${report.clientId ? `<div class="live-meta">Google OAuth client: ${escapeHtml(report.clientId)} · redirect: ${escapeHtml(report.redirectHost || "unknown")}</div>` : ""}
+        ${scopes ? `<div class="live-meta">Requested capabilities: ${escapeHtml(scopes)}</div>` : ""}
+        <ul class="auth-findings">${findings}</ul>
+        ${activities ? `<ul class="auth-activity">${activities}</ul>` : `<div class="live-meta">No client-side activity events recorded yet.</div>`}
+        <p class="auth-report-limit">This is a risk recommendation from browser-visible evidence—not proof that a site is malicious or safe. Credentials and field values are never collected.</p>
+      </div>`;
+  }).join("");
+  liveList.innerHTML = summary +
+    (reports.length ? `<h3 class="live-evidence-heading">Login Safety Report</h3>${authCards}` : "") +
+    (evidenceItems.length ? `<h3 class="live-evidence-heading">Local canary evidence</h3>${evidence}` : "") +
+    (rows || `<div class="muted">No request metadata is currently available for this tab.</div>`);
 }
 
 function classifyScope(scope) {
@@ -337,7 +399,7 @@ async function checkActiveTab() {
   if (!tab) return;
 
   const live = await sendMsg({ type: "GET_TAB_REPORT", tabId: tab.id });
-  if (live?.ok) renderLiveTab(live.observations);
+  if (live?.ok) renderLiveTab(live.observations, live.canaryEvidence, live.authReports);
 
   if (!tab.url || !/^https?:/i.test(tab.url)) return;
   urlInput.value = tab.url;

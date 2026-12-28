@@ -36,6 +36,7 @@ import { createExtensionRoutes } from "./routes/extension.js";
 import { createKeyRoutes } from "./routes/keys.js";
 import { createAccountRoutes } from "./routes/account.js";
 import { createFixtureRouter } from "./fixtures/app.js";
+import { createExtensionDemoTrafficRouter } from "./fixtures/extensionDemo.js";
 import { createExperimentQueue } from "./engine/queue.js";
 import { buildJsonReport } from "./reports/json.js";
 import { renderPdfReport } from "./reports/pdf.js";
@@ -160,6 +161,14 @@ export function createApp(context) {
 
   // ---- Controlled fixture application ---------------------------------------
   app.use("/fixture", context.fixtureRouter.router ?? context.fixtureRouter);
+  app.use(
+    "/extension-demo",
+    express.static(path.join(config.rootDir, "demos", "extension-traffic"), {
+      index: "index.html",
+      fallthrough: false,
+    })
+  );
+  app.use("/demo-traffic", createExtensionDemoTrafficRouter({ config }));
 
   // ---- Static client build (production) --------------------------------------
   if (config.clientDistDir && fs.existsSync(path.join(config.clientDistDir, "index.html"))) {

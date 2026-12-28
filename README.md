@@ -58,6 +58,9 @@ OAuth documentation. TwinTrace never generates fake security results.
   prevented before the UI reports BLOCK).
 - Detects sensitive form submissions leaving for third parties (parameter names only - raw values
   are never read or stored).
+- Provides a local Login Safety report for password forms outside your Trusted list and, when a
+  Google OAuth return is correlated, best-effort client-side activity observations. Reports use
+  `UNSAFE`, `SAFER`, or `INCONCLUSIVE`; `SAFER` is not a guarantee, and field values are never read.
 - History of detections, warnings, verified blocks, and your decisions. OAuth detections can sync
   to your account's Security Reports with a per-account extension key.
 
@@ -106,6 +109,59 @@ The differential experiment engine and the Authentication Lab (simulated OAuth p
 links, OTP, passkeys, SSO - all against local `.test` fixtures) are preserved as development and
 testing capabilities with their own test suites, but are intentionally not part of the primary
 product navigation.
+
+## Controlled Chrome extension traffic demo
+
+The standalone **TwinTrace Demo — Browser Traffic Lab** exercises the existing Manifest V3
+extension against a controlled local website and local-only request receivers. It uses fixed
+synthetic values and does not contact real analytics or authentication providers. The canary
+observer transiently inspects request bodies only for the three exact `/demo-traffic/canary/*`
+routes when both page and destination are configured loopback origins on the same port. It stores
+only minimal evidence (status, method, known match representation, destination, timestamp, and
+request context; long representations are truncated); it does not retain raw bodies.
+
+1. Start the backend (install dependencies first if needed):
+   ```powershell
+   Set-Location D:\TwinTrace
+   npm install
+   npm run dev
+   ```
+2. In Chrome, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked**.
+   Select `D:\TwinTrace\extension`.
+3. Open `http://localhost:4000/extension-demo/`. In the extension popup, select **Warn** for the
+   demo's expected yellow third-party classifications.
+4. Use each scenario card's **Run Test** button. The first-party fixture resource is also requested
+   automatically on page load. Open the TwinTrace popup's **Live Tab** to inspect actual extension
+   observations and request field names.
+5. Under **Canary Testing**, click **Send Plain-text Canary**, **Send Base64 Canary**, and **Send
+   Known SHA-256 Canary**. The evidence panel is populated from the extension's saved
+   `webRequest.onBeforeRequest` observation, not the receiver response. `DETECTED` means an exact
+   known representation was visible; `NOT DETECTED` means an inspectable body had no exact match;
+   `INCONCLUSIVE` means the body could not be inspected or no extension evidence arrived. The
+   popup's **Live Tab** presents the same locally persisted evidence.
+6. Use **Reset demo log** to clear only the webpage's in-memory log. It does not clear extension
+   history; use the popup's History tab for that.
+
+The essential-resource, analytics, legacy canary, and idle-simulation calls use the loopback alias
+`127.0.0.1` while the page is opened at `localhost`, so the existing host-based extension
+classifier sees an unknown third-party destination. In Warning mode these currently appear as
+**WARN** (yellow), not as a verified tracker or guaranteed block. The demo page reports its local
+receiver acknowledgement separately from canary evidence. For the new canary routes, `webRequest`
+provides the POST body to the service worker when available; inspection is restricted to the fixed
+marker, its exact Base64 encoding, and its known SHA-256 digest. A detected value is evidence of a
+matching demo request only—not evidence of malicious behavior. Ordinary webRequest observation
+cannot block traffic; content inspection may be unavailable for some request formats or browser
+conditions.
+
+Verify all scenarios against the unpacked extension and a controlled local backend:
+```powershell
+Set-Location D:\TwinTrace
+npm run test:extension-demo
+```
+
+The focused detector and receiver tests also run with `npm test`. The real-browser smoke loads the
+existing unpacked extension in Chromium and verifies all three actual request-body matches and the
+evidence shown in the demo panel.
 
 ## Repository layout
 

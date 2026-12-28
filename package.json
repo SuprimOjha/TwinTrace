@@ -18,6 +18,7 @@
     "test:e2e": "npm run test:e2e -w server",
     "test:all": "npm run test:all -w server",
     "test:extension": "node scripts/test-extension.mjs",
+    "test:extension-demo": "node scripts/test-extension-demo.mjs",
     "gen:catalogue": "node scripts/gen-catalogue.mjs"
   },
   "devDependencies": {

@@ -1,0 +1,1 @@
+TwinTrace controlled demo local asset. Synthetic fixture only.

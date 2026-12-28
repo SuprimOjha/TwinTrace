@@ -34,7 +34,7 @@
       <section id="tab-inspect" class="tab-panel">
         <div class="site-test">
           <div class="site-test-heading">Live website test</div>
-          <p class="lead">Open a login page you own or are authorized to test. TwinTrace will observe browser-visible requests on that tab.</p>
+          <p class="lead">Open a login page you own or are authorized to test. On a domain outside your Trusted list, TwinTrace reports credential-form risk and best-effort client-side activity in Live Tab without reading field values.</p>
           <label class="label" for="site-test-url">Login page URL</label>
           <input id="site-test-url" type="url" placeholder="https://your-test-site.example" autocomplete="url" />
           <label class="consent-line"><input id="site-test-authorized" type="checkbox" /> I own this site or have permission to test it.</label>
@@ -62,7 +62,7 @@
 
       <section id="tab-live" class="tab-panel hidden">
         <p class="lead">
-          Requests observed on the active tab via MV3 <code>webRequest</code>. Parameter names only — raw passwords and tokens are never stored.
+          Browser-visible requests plus a local Login Safety Report for untrusted password forms and post-Google redirects. Values, credentials, tokens, and cookies are never collected.
         </p>
         <div id="live-list" class="card">No observed requests yet for this tab.</div>
       </section>

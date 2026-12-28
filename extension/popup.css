@@ -82,6 +82,14 @@ textarea:focus { outline: none; border-color: #0064f0; }
 .live-summary > div { display: grid; gap: 1px; padding: 7px; border-radius: 8px; background: #f5f9ff; text-align: center; }
 .live-summary strong { color: #173c72; font-size: 18px; }
 .live-summary span { color: #756d69; font-size: 10px; }
+.live-evidence-heading { margin: 13px 0 4px; color: #173c72; font-size: 12px; }
+.auth-report { margin: 7px 0; padding: 9px; border: 1px solid #e5ded8; border-radius: 8px; background: #fffdfb; }
+.auth-report-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; }
+.auth-findings, .auth-activity { margin: 6px 0 0; padding-left: 17px; color: #4a4441; font-size: 10.5px; }
+.auth-findings li, .auth-activity li { margin: 4px 0; line-height: 1.4; }
+.auth-activity { color: #5d6674; }
+.auth-activity small { display: block; color: #7a7774; font-size: 9px; }
+.auth-report-limit { margin: 8px 0 0; color: #756d69; font-size: 9.5px; line-height: 1.4; }
 .live-disclaimer { margin: 0 0 7px; color: #756d69; font-size: 10px; line-height: 1.4; }
 .live-row-main { min-width: 0; }
 .live-destination { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-weight: 600; }
