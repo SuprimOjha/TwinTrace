@@ -138,16 +138,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Visual assets
 
-### Brand assets
 
-The repository includes these logo variants:
-
-| Asset | Preview |
-|---|---|
-| Primary logo | ![TwinTrace logo](assets/twintrace-logo.png) |
-| White logo | ![TwinTrace white logo](assets/twintrace-logo-white.png) |
-| Cluster mark | ![TwinTrace cluster logo](assets/cluster_logo.png) |
-| SVG logo | [View twintrace-logo.svg](assets/twintrace-logo.svg) |
 
 ### Screenshots from the earlier interface
 
