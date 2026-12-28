@@ -2,7 +2,6 @@
 
 <img src="assets/twintrace-logo-white.png" alt="TwinTrace white logo" width="360">
 
-# TwinTrace
 
 **Know what you share. Know where it goes.**
 
