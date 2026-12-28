@@ -1,4 +1,12 @@
+<div align="center">
+
+<img src="assets/twintrace-logo.png" alt="TwinTrace logo" width="360">
+
 # TwinTrace
+
+**Know what you share. Know where it goes.**
+
+</div>
 
 **Know what applications can access. Understand what you share. Protect your digital identity.**
 
@@ -127,6 +135,56 @@ The frontend and backend deploy **separately**:
   server-side to enable upgrades. Without them, checkout answers `501` and nothing is faked.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Visual assets
+
+### Brand assets
+
+The repository includes these logo variants:
+
+| Asset | Preview |
+|---|---|
+| Primary logo | ![TwinTrace logo](assets/twintrace-logo.png) |
+| White logo | ![TwinTrace white logo](assets/twintrace-logo-white.png) |
+| Cluster mark | ![TwinTrace cluster logo](assets/cluster_logo.png) |
+| SVG logo | [View twintrace-logo.svg](assets/twintrace-logo.svg) |
+
+### Screenshots from the earlier interface
+
+The following screenshots are preserved in the repository from the earlier controlled differential-testing build. They are historical project assets, not screenshots of the current OAuth-focused interface.
+
+<details>
+<summary>View archived interface screenshots</summary>
+
+**Landing page**
+
+![Earlier TwinTrace landing page](docs/screenshots/landing.png)
+
+**Dashboard**
+
+![Earlier TwinTrace dashboard](docs/screenshots/dashboard.png)
+
+**Authentication Lab**
+
+![Earlier TwinTrace Authentication Lab](docs/screenshots/auth-lab.png)
+
+**OAuth scenario detail**
+
+![Earlier TwinTrace OAuth scenario detail](docs/screenshots/lab-oauth-detail.png)
+
+**Experiment result**
+
+![Earlier TwinTrace experiment result](docs/screenshots/experiment-result.png)
+
+**Experiment history**
+
+![Earlier TwinTrace history](docs/screenshots/history.png)
+
+**Reports**
+
+![Earlier TwinTrace reports](docs/screenshots/reports.png)
+
+</details>
 
 ## Known limitations
 
